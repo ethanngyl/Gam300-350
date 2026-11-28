@@ -250,6 +250,36 @@ else()
         COMPONENT ${CODEFINE_COMPONENT})
 endif()
 
+# Generate Model runs COLMAP and Brush from a tools/ folder next to the exe
+# (LocalReconstruction::FindTools). Ship the repo's tools/colmap and
+# tools/brush (downloaded by tools/get-tools.ps1, gitignored) plus the Python
+# scripts the pipeline runs, so an installed copy can generate models.
+# Python itself is not bundled: only videos and background removal need it.
+option(CODEFINE_PACKAGE_TOOLS "Ship COLMAP and Brush so Generate Model works after install" ON)
+set(CODEFINE_TOOLS_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../tools")
+
+if(CODEFINE_PACKAGE_TOOLS)
+    foreach(tool colmap brush)
+        if(IS_DIRECTORY "${CODEFINE_TOOLS_SOURCE_DIR}/${tool}")
+            install(DIRECTORY "${CODEFINE_TOOLS_SOURCE_DIR}/${tool}"
+                DESTINATION ${CMAKE_INSTALL_BINDIR}/tools
+                COMPONENT ${CODEFINE_COMPONENT}
+            )
+        else()
+            message(WARNING
+                "tools/${tool} not found: the package will not be able to generate models. "
+                "Run tools/get-tools.ps1 first, or pass -DCODEFINE_PACKAGE_TOOLS=OFF to silence this.")
+        endif()
+    endforeach()
+    install(FILES
+        "${CODEFINE_TOOLS_SOURCE_DIR}/extract_frames.py"
+        "${CODEFINE_TOOLS_SOURCE_DIR}/make_masks.py"
+        "${CODEFINE_TOOLS_SOURCE_DIR}/requirements.txt"
+        DESTINATION ${CMAKE_INSTALL_BINDIR}/tools
+        COMPONENT ${CODEFINE_COMPONENT}
+    )
+endif()
+
 set(CPACK_PACKAGE_NAME "Genesis Alpha Build")
 set(CPACK_PACKAGE_VENDOR "Team CoDefine")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Genesis Alpha Build - Gaussian splat viewer and editor")

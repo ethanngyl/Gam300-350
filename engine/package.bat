@@ -12,6 +12,8 @@ setlocal enabledelayedexpansion
 ::                                https://nsis.sourceforge.io)
 ::
 ::  Run run.bat once first: it downloads Qt and configures build\.
+::  Run tools\get-tools.ps1 once too: the package ships its COLMAP and
+::  Brush so Generate Model works on the installed copy.
 :: ============================================================
 
 set "DOUBLECLICK="
@@ -43,6 +45,18 @@ set "CMAKE=%VSCMAKEBIN%\cmake.exe"
 set "CPACK=%VSCMAKEBIN%\cpack.exe"
 
 :cmake_ready
+
+:: Without these the installed app can view and edit, but not generate models.
+set "MISSING_TOOLS="
+if not exist "..\tools\colmap\" set "MISSING_TOOLS=1"
+if not exist "..\tools\brush\" set "MISSING_TOOLS=1"
+if defined MISSING_TOOLS (
+    echo.
+    echo WARNING: tools\colmap or tools\brush is missing, so the package will not be
+    echo able to generate models. To include them, run this first:
+    echo   powershell -ExecutionPolicy Bypass -File tools\get-tools.ps1
+    echo.
+)
 
 :: Reconfigure so the install/packaging rules are picked up.
 "%CMAKE%" -S . -B build
