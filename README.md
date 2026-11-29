@@ -68,6 +68,26 @@ Runs the web app + reconstruction backend (COLMAP, Brush, frame extractor) in a 
 - Without an NVIDIA GPU (e.g. AMD cards) everything runs on the CPU and Brush training is very slow. Lower `TRAIN_ITERS` in docker/docker-compose.yml for quick tests
 - The engine's desktop editor is not included (build it natively as below), but its renderer is: the image compiles it to WebAssembly for the web app's viewer
 
+## Metrics dashboard
+A separate website that charts how each model build went (phase timings, training iterations, splat counts, the machine and GPU used) and the engine's frame-rate recordings. It only reads metrics files, so the main web app and backend don't need to be running. It isn't part of the Docker setup.
+
+To run it:
+- Windows: double click `packages/start-metrics.bat`. It installs the npm packages if needed, builds the dashboard, starts its server and opens http://localhost:5010. Keep the window open while you use it
+- Any OS: open a terminal in the `packages` folder and run `npm install` (first time only), then `npm run metrics:start`, and open http://localhost:5010
+- For working on the dashboard itself: `npm run metrics:server` in one terminal and `npm run metrics:dev` in another, then open http://localhost:5174 (reloads as you edit)
+
+Tabs:
+- **Overview:** number of runs, median total and training time, iterations per second and splat counts, with charts over time and a per-phase breakdown of recent runs
+- **Metrics:** every run in a sortable, searchable table; export it as CSV or JSON, or click a row for the full record
+- **Hardware:** training speed and times per machine and GPU
+- **Engine:** the desktop editor's metrics recordings (average and 1% low FPS, drops, frame times, splats), with a CSV download for each
+
+Where the data comes from:
+- Builds: every finished build writes `packages/src/backend/jobs/<id>/metrics.json` and a line in `packages/src/backend/jobs/metrics.jsonl`. These are committed to git, so teammates' builds show up after a pull
+- Engine: turn on Edit > Developer Mode in the editor, then View > Record Metrics (Ctrl+Shift+R) to start, use the editor, and press Ctrl+Shift+R again to stop. The summary box's **Open Dashboard** button opens that recording in the Engine tab. Recordings are saved in `%APPDATA%/CoDefine/Codefine Engine/metrics/recordings` (the newest 50 are kept) and stay on that PC
+
+Settings (environment variables): `METRICS_PORT` (default 5010), `METRICS_HOST` (default `127.0.0.1`, so only this PC can open it; set `0.0.0.0` to share it on the local network, but note the records name the machine and its hardware), `METRICS_JOBS_DIR` and `ENGINE_METRICS_DIR` to read from other folders. More detail: [packages/src/metrics-dashboard/README.md](packages/src/metrics-dashboard/README.md).
+
 ## How to Run Engine
 - Go to the engine folder
 - Double click run.bat to generate the build folder

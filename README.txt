@@ -112,12 +112,34 @@ The VM has no GPU, so model training is not available there. Sign-in, accounts a
 backend on a machine with an NVIDIA GPU (start.bat, or Docker with the GPU file above).
 
 Other scripts (Windows):
-packages/start-metrics.bat: Starts the metrics dashboard (job timings, iterations, splat counts, hardware/GPU use) on http://localhost:5010.
+packages/start-metrics.bat: Starts the metrics dashboard (job timings, iterations, splat counts, hardware/GPU use, engine frame
+  rates) on http://localhost:5010. See "Metrics dashboard" below.
 engine/build-web.bat: Rebuilds just the engine's WebAssembly renderer used by the web app's 3D viewer. If it fails, the viewer falls back to the three.js renderer.
 engine/package.bat: Makes a portable build of the engine, plus a Windows installer if NSIS is installed. Run
   "powershell -ExecutionPolicy Bypass -File tools\get-tools.ps1" first (start.bat also does it) so the package ships COLMAP and
   Brush; without them the packaged engine can view and edit models but not use Generate Model.
 clean.bat: Deep clean -- removes all build artifacts so the next run rebuilds from scratch.
+
+Metrics dashboard:
+A separate website that shows how each model build went and the engine's frame-rate recordings. It only reads metrics files, so
+the web app and backend don't need to be running. It is not part of the Docker setup.
+1) Windows: double-click packages/start-metrics.bat. It installs npm packages if needed, builds the dashboard, starts its server
+   and opens http://localhost:5010. Keep its window open while you use it.
+   Any OS: in a terminal in the packages folder run "npm install" (first time only), then "npm run metrics:start", and open
+   http://localhost:5010.
+   Working on the dashboard itself: run "npm run metrics:server" and, in a second terminal, "npm run metrics:dev", then open
+   http://localhost:5174 (reloads as you edit).
+2) Tabs: Overview (runs, median total / training time, iterations per second, splat counts, phase breakdown), Metrics (every run
+   in a sortable, searchable table, exportable as CSV / JSON), Hardware (speed and times per machine and GPU) and Engine (the
+   editor's recordings: average and 1% low FPS, drops, frame times, splats, CSV download).
+3) Build data: every finished build writes packages/src/backend/jobs/<id>/metrics.json and a line in
+   packages/src/backend/jobs/metrics.jsonl. Both are committed to git, so teammates' builds show up after a pull.
+4) Engine data: in the editor turn on Edit > Developer Mode, press Ctrl+Shift+R (View > Record Metrics) to start, use the editor,
+   then Ctrl+Shift+R again to stop. "Open Dashboard" in the summary box opens that recording in the Engine tab. Recordings are
+   saved in %APPDATA%/CoDefine/Codefine Engine/metrics/recordings (newest 50 kept) and stay on that PC.
+5) Settings: METRICS_PORT (default 5010), METRICS_HOST (default 127.0.0.1, this PC only; 0.0.0.0 shares it on the local network,
+   but the records name the machine and its hardware), METRICS_JOBS_DIR and ENGINE_METRICS_DIR to read other folders.
+   More detail in packages/src/metrics-dashboard/README.md.
 
 To run (For macOS):
 packages/start.sh: Open a terminal in the packages folder and run "./start.sh" to start the web application.

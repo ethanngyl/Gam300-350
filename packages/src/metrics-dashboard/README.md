@@ -18,7 +18,8 @@ whose job folder was deleted. Both files are committed to git (see
 `.gitignore`), so teammates' runs show up after a pull.
 
 The **Engine** tab reads the desktop engine's metrics recordings instead (View >
-Record Metrics, or Ctrl+Shift+R, in the editor). `engine/src/metrics/FrameMetrics.cpp`
+Record Metrics, or Ctrl+Shift+R, in the editor; turn on Edit > Developer Mode
+first, since the option is hidden otherwise). `engine/src/metrics/FrameMetrics.cpp`
 writes each one to `%APPDATA%/CoDefine/Codefine Engine/metrics/recordings` as
 `rec_<time>.csv` (every frame: frame time, fps, drop, splats, models, activity,
 CPU / GPU scene time) and `rec_<time>.json` (average fps, 1% low, slowest second,
