@@ -10,7 +10,7 @@ Declares InspectorPanel, the editor's "Inspector" dock contents: the
 properties of the selected splat model (name, splat count, position, trim
 values). Name and position edits
 are written straight into the SplatModel; syncFromModel() pulls changes made
-elsewhere (e.g. WASD nudges in the viewport) back into the fields.
+elsewhere (e.g. arrow-key nudges in the viewport) back into the fields.
 **************************************************************************/
 #pragma once
 

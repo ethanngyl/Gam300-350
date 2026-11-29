@@ -114,7 +114,9 @@ backend on a machine with an NVIDIA GPU (start.bat, or Docker with the GPU file 
 Other scripts (Windows):
 packages/start-metrics.bat: Starts the metrics dashboard (job timings, iterations, splat counts, hardware/GPU use) on http://localhost:5010.
 engine/build-web.bat: Rebuilds just the engine's WebAssembly renderer used by the web app's 3D viewer. If it fails, the viewer falls back to the three.js renderer.
-engine/package.bat: Makes a portable build of the engine, plus a Windows installer if NSIS is installed.
+engine/package.bat: Makes a portable build of the engine, plus a Windows installer if NSIS is installed. Run
+  "powershell -ExecutionPolicy Bypass -File tools\get-tools.ps1" first (start.bat also does it) so the package ships COLMAP and
+  Brush; without them the packaged engine can view and edit models but not use Generate Model.
 clean.bat: Deep clean -- removes all build artifacts so the next run rebuilds from scratch.
 
 To run (For macOS):
@@ -134,8 +136,9 @@ Testing the Website:
 
 Signing in:
 0. The web application can be accessed via http://localhost:5005 or the Cloudflare link printed by start.bat.
-1. On the login screen, create an account (email and password) or sign in. "Continue as guest" also works, but guests cannot send
-   feedback or manage an account. "Continue with Google" is not implemented yet and only shows a message.
+1. On the login screen, create an account (email and password) or sign in. There is no guest login. New passwords need at least
+   8 characters, an uppercase letter and a special character; the checklist under the field ticks each rule as it is met.
+   "Continue with Google" signs in with a Google account.
    "Forgot password?" emails a 6-digit code: enter it with a new password, then sign in. It needs email set up on the machine that
    holds the accounts (the VM): see "Password reset email" below.
 2. On first sign-in a short walkthrough of the dock plays. It can be replayed later from the account menu or the Account page.
@@ -263,12 +266,13 @@ Sounds:
     a success sound and a failed one an error sound.
 49. Mute from the account menu or turn sound off on the Account page, and confirm the sounds stop.
 
+Offline notice:
+50. With the site open, turn off the network (or DevTools > Network > Offline) and confirm a notice at the bottom says you are
+    offline, on any page. Turn it back on and confirm it shows "Back online." for a few seconds, then hides.
+
 Known limitations to note while testing (not bugs):
-- "Continue with Google" only shows a message.
-- "Forgot password?" answers that it isn't set up until the VM has the Gmail settings (SMTP_*) in its .env.
 - Scene Builder: clean-up, render mode, reset view and screenshot are waiting on scene functions in the
-  WebAssembly engine. Scenes are saved only in this browser (localStorage): the backend has scene routes (/api/v1/scenes),
-  but the web app doesn't use them yet (SCENES_API_READY in SceneStorage.js).
+  WebAssembly engine. Scenes are saved to your account on the server (/api/v1/scenes), so the Scenes count is per account.
 - COLMAP can fail on photo sets with poor overlap or low quality; this is an expected pipeline limitation, not a website bug.
 
 
@@ -282,7 +286,20 @@ Viewport camera:
 - Mouse wheel: zoom
 - Home: recenter camera (View > Recenter Camera)
 - View > Render Mode: Point Cloud (Ctrl+1) or Gaussian Splat (Ctrl+2); also on the toolbar
-- View > Stats Overlay: toggles the stats overlay
+- View > Show Grid (Ctrl+Shift+G): reference grid, a bright line every 1 unit (X red, Y green, Z blue)
+- View > Stats Overlay and View > Record Metrics (Ctrl+Shift+R): only shown in Developer Mode (see below)
+
+Scenes:
+1) File > Save Scene (Ctrl+S) / Save Scene As (Ctrl+Shift+S) writes a .gscene file plus a <name>_data folder beside it; keep them
+   together. Save Scene (toolbar and menu) shows a * while there are unsaved changes.
+2) File > Open Scene (Ctrl+Shift+O), or drop a .gscene on the window. File > New Scene (Ctrl+N) empties the scene.
+
+Generating a model on this PC:
+1) File > Generate Model... (Ctrl+G). No server or sign-in needed; it runs COLMAP and Brush locally.
+2) Add photos (files or a folder) or a video, pick the detail level (and frames per second for a video), and choose
+   "Remove the background first" (on by default), "Keep only the main object" (off by default) and "Import into the scene when
+   it's ready" (on by default).
+3) Progress shows in the status bar, with Cancel Build. Models are saved to Documents/Genesis Models by default.
 
 Loading .ply models:
 1) File > Import Splat... (Ctrl+O), or drag and drop .ply files onto the window, or File > Open Recent.
@@ -298,9 +315,11 @@ Selecting and editing models:
 2) With the viewport focused, Q / W / E / R switch between the Pan, Translate, Rotate and Scale tools. Drag the gizmo in the viewport to
    move, rotate or scale the selected model.
 3) Arrow keys nudge the selected model: Up / Down along X, Left / Right along Z.
-4) Inspector panel: name, splat count, exact position, rotation and scale, and per-model trim values.
-5) Edit menu: Rename (F2), Delete (Delete), Hide/Show Model (Ctrl+H), Reset Position.
-6) Undo (Ctrl+Z) / Redo (Ctrl+Y) cover moves, rotations, scales and inspector edits.
+4) Inspector panel: name, splat count, exact position, rotation and scale, Snap to Grid, Reset Position, and per-model trim values.
+5) Edit menu: Rename (F2), Delete (Backspace), Hide/Show Model (Ctrl+H), Reset Position (back to the origin), Snap to Grid (gizmo
+   moves snap to the grid lines).
+6) Undo (Ctrl+Z) / Redo (Ctrl+Y) cover moves, rotations, scales, renames, inspector edits, crop box moves and splat removals.
+   Deleting a whole model can't be undone and clears the undo history.
 
 Crop box:
 1) Edit > Add Crop Box (Ctrl+B) adds a box around the selected model.
@@ -310,7 +329,7 @@ Crop box:
 
 Trimming:
 - Removes low-opacity splats, crops a percentage off each end of every axis, and drops splats in sparse regions.
-- Edit > Trim Settings... sets the global defaults; the Inspector sets values for each model.
+- Edit > Trim Settings... sets the global defaults; the Inspector sets values for each model, and Untrim restores the original splats.
 
 Exporting:
 1) File > Export... (Ctrl+E).
@@ -328,8 +347,10 @@ Panels and layout:
   rearrange, and use Window > Reset Layout to restore the default. The layout is saved between runs.
 - Console panel: shows engine output and Qt logs, colour-coded.
 
-Login In to Account:
-1) Open the My Models tab on the bottom row and click Sign In
-2) Change server address to the desired server if required
-3) Enter your account and password
+Developer Mode:
+- Edit > Developer Mode turns on the developer-only tools: View > Stats Overlay, View > Record Metrics (Ctrl+Shift+R), the
+  selected splat count in the Inspector, and the Stress Test panel.
+- Stress Test panel: times loading, selecting, moving, trimming, deleting, undo / redo and exporting. "Test All" loads a generated
+  test sphere first, so your own models are not touched; "Test All (Current)" and the single-test buttons use the selected model.
+  The editor freezes while a test runs. Failed steps show as red rows.
 

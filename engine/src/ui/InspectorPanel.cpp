@@ -36,7 +36,7 @@ to a SplatModel.
 
 namespace {
     constexpr double kPositionRange = 1000.0;
-    constexpr double kPositionStep = 0.1;  // matches the viewport's WASD nudge
+    constexpr double kPositionStep = 0.1;  // matches the viewport's arrow-key nudge
     constexpr int kPositionDecimals = 3;
 
     // Scale can't reach 0 or go negative: the scale is read back as the length of each matrix column,
@@ -309,7 +309,7 @@ InspectorPanel::InspectorPanel(QWidget* parent)
     trimButtons->addWidget(trimApplyButton);
     layout->addLayout(trimButtons);
 
-    auto* hint = new QLabel("Tip: with the viewport focused, WASD / arrow keys nudge the "
+    auto* hint = new QLabel("Tip: with the viewport focused, the arrow keys nudge the "
                             "selected model.", page);
     hint->setObjectName("PanelHint");
     hint->setWordWrap(true);

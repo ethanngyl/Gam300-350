@@ -80,6 +80,7 @@ Runs the web app + reconstruction backend (COLMAP, Brush, frame extractor) in a 
 ## How to Package the Engine as a Desktop App
 Builds a Release copy that runs on any Windows PC, with no Visual Studio, Qt or repo needed.
 - Run engine/run.bat once first (downloads Qt and sets up the build folder)
+- Run `powershell -ExecutionPolicy Bypass -File tools\get-tools.ps1` once from the repo root (`start.bat` also does this), so the package ships COLMAP and Brush and **Generate Model** works on the installed copy. Without them `package.bat` prints a warning, and the packaged app can view and edit models but not generate them
 - Double click engine/package.bat
 - engine/dist/Codefine.exe is the ready-to-run app; engine/build/Codefine-0.1.0-win64.zip is the same folder zipped for sharing
 - With NSIS installed (https://nsis.sourceforge.io), package.bat also produces a Codefine-0.1.0-win64.exe installer with Start Menu and desktop shortcuts
@@ -99,9 +100,16 @@ The web app's 3D viewer can render with the engine's own splat renderer (`engine
 The engine opens as a dockable editor: **Scene** (left), **Inspector** (right), and **Assets / My Models / Console** tabs (bottom). Panels can be dragged, tabbed, floated or hidden from the Window menu; the layout is remembered between runs (Window > Reset Layout restores the default).
 - Import a splat: double-click a .ply in the **Assets** panel, use File > Import Splat (Ctrl+O), drag .ply files onto the window, or pass them on the command line (`Codefine.exe model.ply`). Large files load in the background.
 - Save and open scenes: File > Save Scene (Ctrl+S) / Save Scene As (Ctrl+Shift+S) writes every model, with its position, trim and visibility, to a `.gscene` file plus a `<name>_data` folder of the models' splats beside it (keep the two together when moving a scene). File > Open Scene (Ctrl+Shift+O), dropping a `.gscene` on the window, or `Codefine.exe MyScene.gscene` opens it again; File > New Scene (Ctrl+N) empties the scene.
-- Select a model in the **Scene** panel; edit its name and position in the **Inspector**. F2 renames, Delete removes it from the scene (the file is untouched).
-- Camera: right-drag to orbit, left-drag to pan, scroll to zoom, Home to recenter. With the viewport focused, WASD/Arrow keys nudge the selected model and Esc deselects.
+- Save Scene (toolbar and File menu) shows a `*` while the scene has unsaved changes. File > Open Recent lists recently opened files.
+- Generate a model: File > Generate Model (Ctrl+G) builds a splat from photos or a video on this PC with COLMAP and Brush, with no server or sign-in needed. Choose the detail level, frames per second for videos, "Remove the background first" and "Keep only the main object" (off by default). Models are saved to `Documents/Genesis Models` by default and can be imported into the scene when ready. Progress and Cancel Build are in the status bar.
+- Select a model in the **Scene** panel; edit its name, position, rotation and scale in the **Inspector**. F2 renames, Backspace (Edit > Delete) removes it from the scene (the file is untouched), Ctrl+H hides / shows it.
+- Camera: right-drag to orbit, left-drag to pan, scroll to zoom, Home to recenter. With the viewport focused, Q / W / E / R pick the Pan / Translate / Rotate / Scale gizmo, Arrow keys nudge the selected model, and Esc deselects.
+- Undo / Redo (Ctrl+Z / Ctrl+Y) cover moves, rotations, scales, renames, crop box edits and splat removals. Deleting a whole model from the scene can't be undone and clears the undo history.
+- Snap to Grid (Edit menu or Inspector) snaps gizmo moves to the grid lines; Reset Position puts the model back at the origin. View > Show Grid (Ctrl+Shift+G) toggles the reference grid.
+- Crop box: Edit > Add Crop Box (Ctrl+B) puts a box around the selected model. Move / scale it with the gizmo, choose whether it removes what is outside or inside (Edit > Crop Box Removes Inside), or make it carry the splats inside along (Crop Box Moves Contents, Ctrl+Shift+B). Press Enter in the viewport to apply.
+- Trim: removes faint splats, crops a percentage off each axis and drops splats in sparse regions. File > Trim Splats on Import trims models as they load; Edit > Trim Settings sets the defaults; the Inspector's Trim section sets each model's values, with Untrim to restore the original splats.
 - Switch between Point Cloud and Gaussian Splat rendering from the toolbar (Ctrl+1 / Ctrl+2).
+- Developer Mode (Edit > Developer Mode) shows the developer-only tools: View > Stats Overlay, View > Record Metrics (Ctrl+Shift+R), the selected splat count in the Inspector, and the **Stress Test** panel, which times loading, selecting, moving, trimming, deleting, undo / redo and exporting on a generated test model or the selected one.
 - Export: File > Export (Ctrl+E), or right-click a model in the **Scene** panel, converts the selected model (or the whole scene) to another format. Trimming and position changes are included.
   - .glb (glTF), .obj, .ply: points, or a mesh with one coloured ellipsoid per splat, for Blender, Unity, Unreal, MeshLab, etc.
   - For Blender and Unity, export a **mesh**: .glb and .obj meshes carry their colours in a texture that both apply automatically (a .glb embeds it; an .obj writes a `.mtl` and `.png` next to it, so copy all three into the Unity project). Point exports only have vertex colours, which Unity can't show. Unity needs a glTF importer package such as glTFast for .glb.
@@ -130,10 +138,13 @@ More details:
 - Code: `engine/src/net/BackendClient` (sign-in, model list, downloads), `engine/src/ui/LoginDialog` and `engine/src/ui/RemoteModelsPanel`. The engine signs in with the same session cookie as the browser and calls the same `/api/v1` routes, so it needs no engine-specific backend routes
 
 ## Current Features
-- Basic Frontend, allows for navigation to image capturing/uploading page
-- Capable of generating a downloadable .ply file from uploaded images
-- Frame extractor for uploaded videos and GIFs, frames per second can be modified
-- Accounts shared by the web app and the desktop engine: users only see, rename and delete their own models; admins can access all of them
+The full list is in [features.txt](features.txt). In short:
+- Web app for desktop and phone browsers: camera capture (manual or auto-capture), photo uploads, a Photo Editor with photo quality checks, and a Frame Extractor for videos and GIFs (frames per second can be changed)
+- Builds a downloadable Gaussian splat `.ply` from photos or videos (COLMAP + Brush), with optional background removal and "Keep only the main object"
+- Media Library, Model Viewer (engine WebAssembly renderer or Three.js) and Scene Builder; scenes are saved to the account
+- Accounts shared by the web app and the desktop engine: users only see, rename and delete their own models; admins can access all of them. Sign in with email and password or "Continue with Google"; new passwords need 8+ characters, an uppercase letter and a special character; "Forgot password?" emails a reset code
+- Offline notice: the web app says when the browser loses its connection, and "Back online." when it returns
+- Desktop engine: import, arrange, crop, trim and export splats, save scenes, generate models locally, and open models from the web account
 
 ## Current Issues
 -  The model used for training is taxing and requires a strong GPU, the model training is reliant on a CUDA GPU meaning the host system will always need to remain online, other options are being explored at the moment.
@@ -146,7 +157,7 @@ Targets the product must meet, how each is measured, and the latest numbers.
 
 | Area | Target | How to measure |
 | --- | --- | --- |
-| Engine desktop editor (no backend needed) | **60 FPS** with the largest sample model (`fox.ply`, 304,526 splats), Gaussian mode | FPS readout in the status bar, or View > Stats Overlay (`engine/src/ui/Viewport.cpp`). For a measured average: View > Record Metrics (Ctrl+Shift+R), orbit, stop; the summary shows average / 1% low FPS and drops, and the metrics dashboard's Engine tab (`packages/start-metrics.bat`) charts it |
+| Engine desktop editor (no backend needed) | **60 FPS** with the largest sample model (`fox.ply`, 304,526 splats), Gaussian mode | FPS readout in the status bar, or View > Stats Overlay (`engine/src/ui/Viewport.cpp`). For a measured average: View > Record Metrics (Ctrl+Shift+R), orbit, stop (both need Edit > Developer Mode on); the summary shows average / 1% low FPS and drops, and the metrics dashboard's Engine tab (`packages/start-metrics.bat`) charts it |
 | Web viewer, desktop browser (model already downloaded, so rendering doesn't wait on the backend) | **60 FPS** while orbiting the same model | Chrome DevTools (F12) > ⋮ > More tools > Rendering > tick "Frame Rendering Stats", on `#/model/sample-fox` |
 | Web viewer, phone browser | **30 FPS** while orbiting | Same, with remote debugging (chrome://inspect) |
 | API, JSON routes | **p95 ≤ 200 ms** | `npm run perf` (in packages); live: `GET /api/v1/metrics/performance` (admins) |

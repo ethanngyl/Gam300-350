@@ -11,7 +11,7 @@ WEB APPLICATION (GENESIS)
 Accounts and sign-in
 --------------------
 - Sign in or create an account (email and password, stored as a hash in
-  SQLite), or continue as a guest.
+  SQLite), or "Continue with Google". There is no guest login.
 - Login and signup are rate-limited to slow down password guessing.
 - New passwords (sign-up, password reset, password change) need at least 8
   characters, an uppercase letter and a special character, checked in the
@@ -20,8 +20,8 @@ Accounts and sign-in
 - Account page: profile card, sign out, sound settings (on/off and volume),
   and usage stats (models, photos, failed builds, queue).
 - Admins see every user's jobs; normal users see only their own.
-- Not done yet: "Continue with Google" and "Forgot password" both show a
-  message and do nothing else.
+- "Forgot password?" emails a 6-digit code; enter it with a new password to
+  reset it. Codes work once, for 15 minutes.
 
 Navigation
 ----------

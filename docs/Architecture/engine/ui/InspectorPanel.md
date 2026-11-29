@@ -8,7 +8,7 @@ The contents of the editor's **Inspector** dock: the properties of the selected 
 - **Transform:** Position, Rotation and Scale rows, each with X/Y/Z spin boxes whose labels are coloured red, green and blue. All have `keyboardTracking(false)`, so values apply on Enter, focus loss or the arrow keys rather than on every keystroke. Below them, a *Reset Position* button.
 - **Crop Box:** a *Show/Hide Crop Box* toggle (Ctrl+B), a *Mode: Crop / Mode: Move* toggle (Ctrl+Shift+B), *Cut Inside* / *Cut Outside* as an exclusive pair, and an action button (*Remove Splats*, *Confirm Selection* or *Release Selection*; Enter in the viewport does the same).
 - **Trim:** Min opacity, Edge crop %, Density grid, Min per cell and a Status line, plus *Untrim*, *Defaults* and *Apply*.
-- A tip that WASD and the arrow keys nudge the model.
+- A tip that the arrow keys nudge the model.
 
 ## Ranges
 Position ±1000, step 0.1 (the same as a nudge), 3 decimals. Rotation ±360°, step 1, 2 decimals. Scale 0.001–1000, step 0.1. **Scale never reaches 0**, because it is read back as the length of each matrix column, and a zero-length column has no direction left to rebuild it from.

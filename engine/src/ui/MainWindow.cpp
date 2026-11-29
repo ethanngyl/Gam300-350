@@ -203,7 +203,7 @@ MainWindow::MainWindow() {
 
     m_statsTimer.start();
     m_viewport->onStats = [this](float fps, std::size_t splatCount) {
-        // Picks up WASD nudges made in the viewport. Cheap, so every frame.
+        // Picks up arrow-key nudges made in the viewport. Cheap, so every frame.
         m_inspector->syncFromModel();
 
         //Shortcuts and menus also change the crop box, so the inspector buttons follow its real state
@@ -2311,21 +2311,32 @@ void MainWindow::showControls() {
         "<tr><td>Left mouse drag</td><td>Pan (when not grabbing a gizmo)</td></tr>"
         "<tr><td>Mouse wheel</td><td>Zoom</td></tr>"
         "<tr><td>Home</td><td>Recenter camera</td></tr>"
-        + QString(m_devMode ? "<tr><td>Ctrl+Shift+R</td><td>Start / stop recording metrics (FPS, drops, splats)</td></tr>" : "") +
+        "<tr><td>Ctrl+1 / Ctrl+2</td><td>Point Cloud / Gaussian Splat</td></tr>"
         "<tr><td>Ctrl+Shift+G</td><td>Show / hide the grid (bright line every 1 unit; X red, Y green, Z blue)</td></tr>"
+        + QString(m_devMode ? "<tr><td>Ctrl+Shift+R</td><td>Start / stop recording metrics (FPS, drops, splats)</td></tr>" : "") +
         "<tr><td colspan='2'><br><b>Selected model</b> (viewport focused)</td></tr>"
         "<tr><td>Q / W / E / R</td><td>Pan / Translate / Rotate / Scale tool</td></tr>"
         "<tr><td>Up / Down</td><td>Nudge along X</td></tr>"
         "<tr><td>Left / Right</td><td>Nudge along Z</td></tr>"
+        "<tr><td></td><td>While a crop box is shown, the arrow keys nudge the box instead</td></tr>"
         "<tr><td>Esc</td><td>Deselect</td></tr>"
+        "<tr><td>F2</td><td>Rename</td></tr>"
+        "<tr><td>Backspace</td><td>Remove from the scene (the file is untouched)</td></tr>"
+        "<tr><td>Ctrl+H</td><td>Hide / show</td></tr>"
+        "<tr><td colspan='2'><br><b>Crop box</b></td></tr>"
+        "<tr><td>Ctrl+B</td><td>Add a crop box around the selected model</td></tr>"
+        "<tr><td>Enter</td><td>Apply / confirm the crop box (viewport focused)</td></tr>"
+        "<tr><td>Ctrl+Shift+B</td><td>Crop box moves the splats inside it</td></tr>"
         "<tr><td colspan='2'><br><b>Editor</b></td></tr>"
+        "<tr><td>Ctrl+Z / Ctrl+Y</td><td>Undo / Redo</td></tr>"
         "<tr><td>Ctrl+N</td><td>New scene</td></tr>"
         "<tr><td>Ctrl+Shift+O</td><td>Open scene (.gscene)</td></tr>"
         "<tr><td>Ctrl+S / Ctrl+Shift+S</td><td>Save scene / Save scene as</td></tr>"
         "<tr><td>Ctrl+O</td><td>Import splat (.ply)</td></tr>"
+        "<tr><td>Ctrl+G</td><td>Generate a model from photos or a video</td></tr>"
         "<tr><td>Ctrl+E</td><td>Export to .glb / .obj / .ply / .stl / .splat</td></tr>"
-        "<tr><td>F2 / Delete</td><td>Rename / remove selected model</td></tr>"
-        "<tr><td>Ctrl+1 / Ctrl+2</td><td>Point Cloud / Gaussian Splat</td></tr>"
+        "<tr><td>F1</td><td>This list</td></tr>"
+        "<tr><td>Ctrl+Q</td><td>Exit</td></tr>"
         "<tr><td>Drag &amp; drop</td><td>Drop .ply files onto the window to import, or a .gscene to open it</td></tr>"
         "<tr><td colspan='2'><br><b>Account</b></td></tr>"
         "<tr><td>Account &gt; Sign In</td><td>Open the models you uploaded through the web app</td></tr>"
