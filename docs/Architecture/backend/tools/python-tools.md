@@ -20,7 +20,9 @@ Extracts **sharp, non-duplicate frames spread evenly across one or more videos o
 - Uses **rembg** (model `isnet-general-use` by default, about 170 MB, downloaded to `~/.u2net` on first use). It runs on an NVIDIA GPU if `onnxruntime-gpu` is installed, otherwise on the CPU.
 - `MODEL_SIZE = 1024`: photos are shrunk to this size with a fast filter before rembg sees them, and the mask is scaled back up, which skips rembg's slower full-size resizing.
 - `load_session(model)`: creates the rembg session and picks the GPU provider when available.
-- **`clean_mask(alpha, dilate_frac)`**: thresholds the alpha at 128, keeps only connected components at least **10% the size of the largest** (dropping stray specks), **fills holes** so texture inside the object is never masked, and **dilates** the mask a little so the silhouette edge, where many good features are, stays inside it.
+- **`clean_mask(alpha, dilate_frac, brush_erode_px)`**: thresholds the alpha at 128, keeps only connected components at least **10% the size of the largest** (dropping stray specks) and **fills holes** so texture inside the object is never masked. It returns two masks:
+  - **COLMAP's** is **dilated** by `--dilate` (1% of the shorter side) so the silhouette edge, where many good features are, stays inside it.
+  - **Brush's** is **not dilated** but **eroded** by `--brush-erode` pixels (`BRUSH_ERODE_PX = 1`), and only fills holes smaller than `BRUSH_MAX_HOLE` (0.05% of the photo); larger holes are background seen through a gap in the object (between legs). Brush trains everything inside its mask as the object (`--alpha-mode transparent`), so a grown or fully filled mask baked the floor or wall into the splat, seen as a pale cloudy outline and haze in the gaps.
 - A mask covering less than `MIN_COVERAGE = 1%` of the photo means segmentation missed the object, so that photo is left unmasked.
 - `main()`: loops over the photos, writes both sets, and prints `PROGRESS mask f`.
 
@@ -33,7 +35,7 @@ Crops a trained splat down to the **main object of a walk-around capture**, work
 ## `make_cover.py`
 `python make_cover.py <images> <masks> <out.webp> [--size 512]`. Makes the job card **cover**: the object cut out of one photo.
 - `measure(mask_path)` returns `(shows the whole object, coverage)`. "Whole" means the mask does not touch the frame's edges.
-- `main()` picks, among the photos that show the whole object, the one where it **covers the most of the frame** (if none shows it whole, the largest). It makes the background transparent with that photo's mask, **shrinks the mask slightly** to remove the rim `make_masks.py` added with dilation, crops around the object, turns it upright by EXIF (masks match the photo's stored pixels, so the mask is applied before rotating), scales it to fit `--size`, and saves a WebP.
+- `main()` picks, among the photos that show the whole object, the one where it **covers the most of the frame** (if none shows it whole, the largest). It makes the background transparent with that photo's mask, shrinks the mask by a pixel and softens its edge (Brush's masks, read here, are not dilated), crops around the object, turns it upright by EXIF (masks match the photo's stored pixels, so the mask is applied before rotating), scales it to fit `--size`, and saves a WebP.
 
 ## `make_thumbs.py`
 `python make_thumbs.py <images> <out> [--size 480] [--only NAME …]`. Small **WebP** copies for the website's cards. The Library used to show full 12 MP photos, which made scrolling stutter. Each `<name>` becomes `<out>/<name>.webp`, keeping the full name so `x.jpg` and `x.png` do not collide.

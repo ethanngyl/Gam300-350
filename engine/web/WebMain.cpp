@@ -80,11 +80,12 @@ EMSCRIPTEN_KEEPALIVE int cf_load_ply(const unsigned char* data, size_t size, con
     //-2 = out of memory. The loader already returns no splats when happly runs out,
     //but adding them to the renderer (its combined buffer) can run out too.
     try {
-        std::vector<SplatVertex> splats = LoadSplatPlyFromMemory(data, size, name);
+        std::shared_ptr<const SplatShTable> sh; //View-dependent colour, if the file has it
+        std::vector<SplatVertex> splats = LoadSplatPlyFromMemory(data, size, name, &sh);
         if (splats.empty()) return 0;
 
         const int count = static_cast<int>(splats.size());
-        g_renderer->SetSplats(splats, name);
+        g_renderer->SetSplats(splats, name, std::move(sh));
         return count;
     } catch (const std::bad_alloc&) {
         std::cerr << "[Engine] out of memory loading " << name << std::endl;

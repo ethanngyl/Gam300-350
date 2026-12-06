@@ -476,7 +476,7 @@ export const config = {
     // Detailed). Values outside are clamped.
     minTrainIters: 1000,
     maxTrainIters: 30000,
-    maxResolution: Number(process.env.MAX_RESOLUTION) || 1024,
+    maxResolution: Number(process.env.MAX_RESOLUTION) || 1920,
     // Name of Brush's iteration-count flag for the installed build (see above).
     brushItersFlag: brushItersFlagName,
     // Whether this Brush build accepts --alpha-mode (see above).

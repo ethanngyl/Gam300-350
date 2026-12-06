@@ -33,7 +33,7 @@ What the preparation step found out about this PC's COLMAP and Brush builds:
 - `error`.
 
 ## Constants
-These must match the backend's `config.js` defaults: `kMaxResolution = 1024`, `kMaxFrames = 200`, `kFrameTimeoutMs = 30 min`, `kMaskModel = "isnet-general-use"`, `kKeepLogs = 20`. `kNoModelMessage` is the text of `NO_MODEL_MESSAGE` in `pipeline.js`.
+These must match the backend's `config.js` defaults: `kMaxResolution = 1920`, `kMaxFrames = 200`, `kFrameTimeoutMs = 30 min`, `kMaskModel = "isnet-general-use"`, `kKeepLogs = 20`. `kNoModelMessage` is the text of `NO_MODEL_MESSAGE` in `pipeline.js`.
 
 ## Static functions
 
@@ -89,7 +89,7 @@ Chains three tool steps:
 After mapping it checks that `sparse/` contains at least one numbered model folder (`0`, `1`, …) and otherwise fails with `kNoModelMessage`.
 
 ### `void train()` *(private)*
-Runs Brush from `BuildsRoot()` with paths relative to it, exactly as the backend does: `<id> --max-resolution 1024 <itersFlag> N --export-path ./<id>_out/ --export-name splat_{iter}.ply --export-every N`. N is the requested iteration count clamped to 1000–30000. With background removal and `alphaMode` supported, it adds `--alpha-mode transparent`, so the background trains as empty space instead of a haze. It sets `RUST_LOG=info`, because Brush only prints its progress bar to a real terminal, and parses `iter=N` from the log lines into 45–98% progress with an *"Iteration N / M"* detail.
+Runs Brush from `BuildsRoot()` with paths relative to it, exactly as the backend does: `<id> --max-resolution 1920 <itersFlag> N --export-path ./<id>_out/ --export-name splat_{iter}.ply --export-every N`. N is the requested iteration count clamped to 1000–30000. With background removal and `alphaMode` supported, it adds `--alpha-mode transparent`, so the background trains as empty space instead of a haze. It sets `RUST_LOG=info`, because Brush only prints its progress bar to a real terminal, and parses `iter=N` from the log lines into 45–98% progress with an *"Iteration N / M"* detail.
 
 ### `void finishModel()` *(private)*
 1. Picks the highest-iteration `*.ply` export (the last one in name order, excluding `result.ply`).

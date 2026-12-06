@@ -137,3 +137,10 @@ void Shader::setVec2(const std::string& name, const glm::vec2& value) const {
 void Shader::setVec3(const std::string& name, const glm::vec3& value) const {
     glUniform3fv(glGetUniformLocation(m_id, name.c_str()), 1, glm::value_ptr(value));
 }
+
+void Shader::setVec4Array(const std::string& name, const std::vector<glm::vec4>& values) const {
+    if (values.empty()) return;
+    //The location of an array uniform is that of its first element; the rest follow it
+    glUniform4fv(glGetUniformLocation(m_id, name.c_str()), static_cast<GLsizei>(values.size()),
+                 glm::value_ptr(values[0]));
+}

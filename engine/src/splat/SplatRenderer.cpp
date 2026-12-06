@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <numeric>
 #include <iostream>
+#include <string>
 
 namespace {
 
@@ -89,6 +90,78 @@ void main() {
 )";
 
 // ---------------------------------------------------------------------------
+// View-dependent colour, shared by both Gaussian vertex shaders (pasted in at the
+// //@VIEW_DEPENDENT_COLOR marker, see WithViewDependentColor).
+//
+// Each splat's colour is a base colour (f_dc, already in its colour) plus spherical
+// harmonics (f_rest): a small function of the viewing direction that makes shiny parts
+// change as the camera moves. The coefficients live in uShData, 12 RGBA16F texels per
+// row (SplatShTable), and the formula is the standard 3DGS one (degree 1..3).
+// ---------------------------------------------------------------------------
+const char* kViewDependentColorSrc = R"(
+uniform sampler2D uShData;
+uniform vec4 uModelCam[32]; // per model: xyz = camera position in the model's own space, w = SH degree (0 = none)
+
+vec4 ShTexel(int i) {
+    int width = textureSize(uShData, 0).x;
+    return texelFetch(uShData, ivec2(i % width, i / width), 0);
+}
+
+// Colour to add to the base colour for a splat seen from the current camera
+vec3 ViewDependentColor(float shIndex, int modelIndex, vec3 localPos) {
+    vec4 cam = uModelCam[modelIndex];
+    int degree = int(cam.w + 0.5);
+    if (degree <= 0 || shIndex < 0.0) return vec3(0.0);
+
+    // Direction from the camera to the splat. The loader flips y, the SH were trained without the flip.
+    vec3 d = localPos - cam.xyz;
+    float len = length(d);
+    if (len < 1e-6) return vec3(0.0);
+    d /= len;
+    float x = d.x, y = -d.y, z = d.z;
+
+    int b = int(shIndex + 0.5) * 12;
+    vec4 t0 = ShTexel(b), t1 = ShTexel(b + 1), t2 = ShTexel(b + 2);
+    vec3 c = 0.4886025119029199 * (-y * t0.xyz + z * vec3(t0.w, t1.xy) - x * vec3(t1.zw, t2.x));
+    if (degree < 2) return c;
+
+    vec4 t3 = ShTexel(b + 3), t4 = ShTexel(b + 4), t5 = ShTexel(b + 5);
+    float xx = x * x, yy = y * y, zz = z * z;
+    float xy = x * y, yz = y * z, xz = x * z;
+    c += 1.0925484305920792 * xy * t2.yzw
+       - 1.0925484305920792 * yz * t3.xyz
+       + 0.31539156525252005 * (2.0 * zz - xx - yy) * vec3(t3.w, t4.xy)
+       - 1.0925484305920792 * xz * vec3(t4.zw, t5.x)
+       + 0.5462742152960396 * (xx - yy) * t5.yzw;
+    if (degree < 3) return c;
+
+    vec4 t6 = ShTexel(b + 6), t7 = ShTexel(b + 7), t8 = ShTexel(b + 8);
+    vec4 t9 = ShTexel(b + 9), t10 = ShTexel(b + 10), t11 = ShTexel(b + 11);
+    c += -0.5900435899266435 * y * (3.0 * xx - yy) * t6.xyz
+       + 2.890611442640554 * xy * z * vec3(t6.w, t7.xy)
+       - 0.4570457994644658 * y * (4.0 * zz - xx - yy) * vec3(t7.zw, t8.x)
+       + 0.3731763325901154 * z * (2.0 * zz - 3.0 * xx - 3.0 * yy) * t8.yzw
+       - 0.4570457994644658 * x * (4.0 * zz - xx - yy) * t9.xyz
+       + 1.445305721320277 * z * (xx - yy) * vec3(t9.w, t10.xy)
+       - 0.5900435899266435 * x * (xx - 3.0 * yy) * vec3(t10.zw, t11.x);
+    return c;
+}
+)";
+
+//Pastes kViewDependentColorSrc into a shader at its //@VIEW_DEPENDENT_COLOR marker
+std::string WithViewDependentColor(const char* src) {
+    std::string out(src);
+    const std::string marker = "//@VIEW_DEPENDENT_COLOR";
+    const size_t at = out.find(marker);
+    if (at != std::string::npos) out.replace(at, marker.size(), kViewDependentColorSrc);
+    return out;
+}
+
+//View-dependent colour texture: texels per row of the texture, and the largest shIndex a float keeps exact
+constexpr size_t kShTextureWidth = 4096;
+constexpr size_t kMaxShRows = size_t{ 1 } << 24;
+
+// ---------------------------------------------------------------------------
 // Gaussian splat shaders
 //
 // Pipeline: 
@@ -106,6 +179,7 @@ layout(location = 3) in float aAlpha;
 layout(location = 4) in float aModelId;
 layout(location = 5) in vec3 aScale;    // per-axis std-dev
 layout(location = 6) in vec4 aRotation; // quaternion (w, x, y, z)
+layout(location = 7) in float aShIndex; // row in uShData (already offset per model), -1 = none
 
 uniform mat4 uView;
 uniform mat4 uProj;
@@ -122,6 +196,8 @@ out vec2 vAxis1;  // ellipse major axis, 1 sigma long, in NDC units
 out vec2 vAxis2;  // ellipse minor axis, 1 sigma long, in NDC units
 out float vValid; // 0 = splat is culled, geometry shader emits nothing
 
+//@VIEW_DEPENDENT_COLOR
+
 // Quaternion (w,x,y,z) -> 3x3 rotation matrix. GLSL matrices are column-major,
 // so each group of three numbers below is one column.
 mat3 quatToMat3(vec4 q) {
@@ -135,7 +211,8 @@ mat3 quatToMat3(vec4 q) {
 void main() {
     //Selected splats carry +0.5 on their model id (see RebuildCombinedBuffer)
     bool selected = fract(aModelId) > 0.25;
-    vColor = selected ? mix(aColor, vec3(0.3, 1.0, 0.4), 0.4) : aColor;
+    vec3 color = max(aColor + ViewDependentColor(aShIndex, int(aModelId), aPosition), 0.0);
+    vColor = selected ? mix(color, vec3(0.3, 1.0, 0.4), 0.4) : color;
     vAlpha = aAlpha;
     vValid = 1.0;
 
@@ -314,7 +391,7 @@ const char* kGaussianGlesVertexShaderSrc = R"(
 layout(location = 0) in vec2 aCorner;     // quad corner, (-1,-1)..(1,1)
 layout(location = 1) in uint aSplatIndex; // per instance, already sorted far -> near
 
-uniform sampler2D uSplatData; // 4 RGBA32F texels per SplatVertex, in struct field order
+uniform sampler2D uSplatData; // 5 RGBA32F texels per SplatVertex, in struct field order
 uniform mat4 uView;
 uniform mat4 uProj;
 uniform vec2 uViewport; // framebuffer size in pixels
@@ -328,6 +405,8 @@ out vec3 gColor;
 out float gAlpha;
 out vec2 gOffset; // position inside the ellipse, in units of sigma
 
+//@VIEW_DEPENDENT_COLOR
+
 mat3 quatToMat3(vec4 q) {
     float w = q.x, x = q.y, y = q.z, z = q.w;
     return mat3(
@@ -338,7 +417,7 @@ mat3 quatToMat3(vec4 q) {
 
 vec4 splatTexel(int texel) {
     int width = textureSize(uSplatData, 0).x;
-    int i = int(aSplatIndex) * 4 + texel;
+    int i = int(aSplatIndex) * 5 + texel;
     return texelFetch(uSplatData, ivec2(i % width, i / width), 0);
 }
 
@@ -347,25 +426,28 @@ void cull() {
 }
 
 void main() {
-    //Unpack SplatVertex: (position, pointSize) (color, alpha) (modelID, scale) (rotation)
+    //Unpack SplatVertex: (position, pointSize) (color, alpha) (modelID, scale) (rotation) (shIndex, padding)
     vec4 t0 = splatTexel(0);
     vec4 t1 = splatTexel(1);
     vec4 t2 = splatTexel(2);
     vec4 t3 = splatTexel(3);
+    vec4 t4 = splatTexel(4);
     vec3 aPosition = t0.xyz;
     vec3 aScale = t2.yzw;
     vec4 aRotation = t3;
 
+    int modelId = int(floor(t2.x + 0.01));
+
     //Selected splats carry +0.5 on their model id (see RebuildCombinedBuffer)
     bool selected = fract(t2.x) > 0.25;
-    gColor = selected ? mix(t1.rgb, vec3(0.3, 1.0, 0.4), 0.4) : t1.rgb;
+    vec3 color = max(t1.rgb + ViewDependentColor(t4.x, modelId, aPosition), 0.0);
+    gColor = selected ? mix(color, vec3(0.3, 1.0, 0.4), 0.4) : color;
     gAlpha = t1.a;
 
     //Quad of +-3 sigma, which contains ~99% of the Gaussian's energy
     vec2 sigmaOffset = aCorner * 3.0;
     gOffset = sigmaOffset;
 
-    int modelId = int(floor(t2.x + 0.01));
     mat4 model = uModelTransforms[modelId];
     vec4 worldPos = model * vec4(aPosition, 1.0);
     mat3 regionLinear = mat3(1.0);
@@ -426,13 +508,15 @@ void main() {
 }
 )";
 
-//The splat texture is read as raw SplatVertex structs, 4 texels (16 floats) each
-static_assert(sizeof(SplatVertex) == 16 * sizeof(float), "SplatVertex must stay 4 RGBA32F texels");
+//The splat texture is read as raw SplatVertex structs, 5 texels (20 floats) each
+constexpr int kTexelsPerSplat = 5;
+static_assert(sizeof(SplatVertex) == kTexelsPerSplat * 4 * sizeof(float), "SplatVertex must stay 5 RGBA32F texels");
 static_assert(offsetof(SplatVertex, color) == 4 * sizeof(float), "texel 1 = color, alpha");
 static_assert(offsetof(SplatVertex, modelID) == 8 * sizeof(float), "texel 2 = modelID, scale");
 static_assert(offsetof(SplatVertex, rotation) == 12 * sizeof(float), "texel 3 = rotation");
+static_assert(offsetof(SplatVertex, shIndex) == 16 * sizeof(float), "texel 4 = shIndex, padding");
 
-constexpr int kSplatTextureWidth = 4096; //Texels per row, a multiple of 4 so a splat never wraps
+constexpr int kSplatTextureWidth = 4095; //Texels per row, a multiple of 5 so a splat never wraps
 #endif
 
 } // namespace
@@ -440,10 +524,22 @@ constexpr int kSplatTextureWidth = 4096; //Texels per row, a multiple of 4 so a 
 SplatRenderer::SplatRenderer() {
     m_shader = std::make_shared<Shader>(kVertexShaderSrc, kFragmentShaderSrc);
 #ifdef CODEFINE_GLES
-    m_gaussianShader = std::make_shared<Shader>(kGaussianGlesVertexShaderSrc, kGaussianFragmentShaderSrc);
+    const std::string gaussianVertex = WithViewDependentColor(kGaussianGlesVertexShaderSrc);
+    m_gaussianShader = std::make_shared<Shader>(gaussianVertex.c_str(), kGaussianFragmentShaderSrc);
 #else
-    m_gaussianShader = std::make_shared<Shader>(kGaussianVertexShaderSrc, kGaussianGeometryShaderSrc, kGaussianFragmentShaderSrc);
+    const std::string gaussianVertex = WithViewDependentColor(kGaussianVertexShaderSrc);
+    m_gaussianShader = std::make_shared<Shader>(gaussianVertex.c_str(), kGaussianGeometryShaderSrc, kGaussianFragmentShaderSrc);
 #endif
+
+    //View-dependent colour texture, a 1x1 placeholder until a model with SH is added.
+    //Half floats are not filterable everywhere; texelFetch ignores filtering, but NEAREST keeps it "complete".
+    glGenTextures(1, &m_shTexture);
+    glBindTexture(GL_TEXTURE_2D, m_shTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    const uint16_t zero[4] = { 0, 0, 0, 0 };
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RGBA, GL_HALF_FLOAT, zero);
+    glBindTexture(GL_TEXTURE_2D, 0);
 
     //Alloclate the vao/vbo buffers
     glGenVertexArrays(1, &m_vao);
@@ -484,6 +580,10 @@ SplatRenderer::SplatRenderer() {
     glEnableVertexAttribArray(6);
     glVertexAttribPointer(6, 4, GL_FLOAT, GL_FALSE, sizeof(SplatVertex),
         reinterpret_cast<void*>(offsetof(SplatVertex, rotation)));
+
+    glEnableVertexAttribArray(7);
+    glVertexAttribPointer(7, 1, GL_FLOAT, GL_FALSE, sizeof(SplatVertex),
+        reinterpret_cast<void*>(offsetof(SplatVertex, shIndex)));
 
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_ebo);
 
@@ -532,6 +632,7 @@ SplatRenderer::~SplatRenderer() {
 #ifdef CODEFINE_GLES
     //The web build can tear a viewer down and create another in the same context
     glDeleteTextures(1, &m_splatTexture);
+    glDeleteTextures(1, &m_shTexture);
     glDeleteBuffers(1, &m_orderVbo);
     glDeleteBuffers(1, &m_quadVbo);
     glDeleteVertexArrays(1, &m_quadVao);
@@ -541,9 +642,11 @@ SplatRenderer::~SplatRenderer() {
 #endif
 }
 
-void SplatRenderer::SetSplats(const std::vector<SplatVertex>& splats, std::string splatName) {
+void SplatRenderer::SetSplats(const std::vector<SplatVertex>& splats, std::string splatName,
+                              std::shared_ptr<const SplatShTable> sh) {
     std::unique_ptr< SplatModel>model = std::make_unique<SplatModel>();
     model.get()->SetSplat(splats);
+    model.get()->SetSh(std::move(sh));
     model.get()->SetName(splatName);
     m_models.push_back(std::move(model));
     model = nullptr;
@@ -676,6 +779,29 @@ void SplatRenderer::DrawGaussian(const glm::mat4& view, const glm::mat4& proj,
     transforms.reserve(m_models.size());
     for (const auto& model : m_models) transforms.push_back(model->GetTransform());
     m_gaussianShader->setMat4Array("uModelTransforms", transforms);
+
+    //View-dependent colour: the camera in each model's own space (so moving or rotating a model keeps
+    //its shine right) and the SH degree to draw it with
+    const glm::vec3 camWorld = glm::vec3(glm::inverse(view)[3]);
+    std::vector<glm::vec4> modelCams;
+    modelCams.reserve(m_models.size());
+    for (size_t i = 0; i < m_models.size(); ++i) {
+        const glm::mat4& transform = transforms[i];
+        int degree = i < m_shDegree.size() ? m_shDegree[i] : 0;
+        glm::vec3 camLocal(0.0f);
+        //A model scaled to nothing has no inverse: draw it with its base colour
+        if (degree > 0 && std::abs(glm::determinant(glm::mat3(transform))) > 1e-12f) {
+            camLocal = glm::vec3(glm::inverse(transform) * glm::vec4(camWorld, 1.0f));
+        } else {
+            degree = 0;
+        }
+        modelCams.emplace_back(camLocal, static_cast<float>(degree));
+    }
+    m_gaussianShader->setVec4Array("uModelCam", modelCams);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, m_shTexture);
+    m_gaussianShader->setInt("uShData", 1);
+    glActiveTexture(GL_TEXTURE0);
 
 #ifdef CODEFINE_GLES
     glActiveTexture(GL_TEXTURE0);
@@ -972,6 +1098,7 @@ void SplatRenderer::RebuildCombinedBuffer()
     if (m_sortFuture.valid()) m_sortFuture.get();
 #endif
     m_combined.clear();
+    UpdateShTexture();
 
     for (size_t modelIdx = 0; modelIdx < m_models.size(); ++modelIdx) {
         //Skipped, but modelIdx stays the model's slot in the transform array
@@ -981,8 +1108,16 @@ void SplatRenderer::RebuildCombinedBuffer()
         const bool hasSelection = static_cast<int>(modelIdx) == m_selectionModel;
         size_t nextSelected = 0; //Next entry of m_selection still to mark
         size_t splatIdx = 0;
+        const int shBase = m_shDegree[modelIdx] > 0 ? m_shBase[modelIdx] : -1;
         for (SplatVertex v : splats) {
             v.modelID = static_cast<float>(modelIdx);
+            //Row in m_shTexture: the model's first row + the splat's row in its own table
+            if (shBase >= 0 && v.shIndex >= 0.0f) {
+                const size_t row = static_cast<size_t>(shBase) + static_cast<size_t>(v.shIndex);
+                v.shIndex = row < kMaxShRows ? static_cast<float>(row) : -1.0f;
+            } else {
+                v.shIndex = -1.0f;
+            }
             //Selected splats are marked with +0.5, every reader truncates the id to get the model back
             if (hasSelection && nextSelected < m_selection.size() && m_selection[nextSelected] == splatIdx) {
                 v.modelID += 0.5f;
@@ -1016,10 +1151,82 @@ void SplatRenderer::RebuildCombinedBuffer()
     m_sortDirty = true; //Splat set changed, the cached Gaussian order is stale
 }
 
+void SplatRenderer::UpdateShTexture()
+{
+    const size_t modelCount = m_models.size();
+    //Every model's table, hidden ones included, so hiding a model doesn't re-upload the texture
+    std::vector<std::shared_ptr<const SplatShTable>> tables(modelCount);
+    for (size_t i = 0; i < modelCount; ++i) {
+        const std::shared_ptr<const SplatShTable>& sh = m_models[i]->GetSh();
+        if (sh && sh->degree > 0 && sh->Rows() > 0) tables[i] = sh;
+    }
+    if (tables == m_shUploaded && m_shBase.size() == modelCount) return; //Same tables in the same slots
+
+    m_shUploaded = std::move(tables);
+    m_shBase.assign(modelCount, -1);
+    m_shDegree.assign(modelCount, 0);
+
+    //Rows are packed one model after another
+    size_t rows = 0;
+    for (size_t i = 0; i < modelCount; ++i) {
+        const SplatShTable* sh = m_shUploaded[i].get();
+        if (!sh || rows + sh->Rows() > kMaxShRows) continue;
+        m_shBase[i] = static_cast<int>(rows);
+        rows += sh->Rows();
+    }
+
+    const size_t texels = rows * SplatShTable::kTexelsPerRow;
+    const size_t texRows = std::max<size_t>(1, (texels + kShTextureWidth - 1) / kShTextureWidth);
+    GLint maxSize = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxSize);
+
+    const auto drawWithoutSh = [this] {
+        m_shBase.assign(m_shBase.size(), -1);
+        const uint16_t zero[4] = { 0, 0, 0, 0 };
+        glBindTexture(GL_TEXTURE_2D, m_shTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, 1, 1, 0, GL_RGBA, GL_HALF_FLOAT, zero);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    };
+    if (rows == 0) {
+        drawWithoutSh();
+        return;
+    }
+    if (texRows > static_cast<size_t>(maxSize) || kShTextureWidth > static_cast<size_t>(maxSize)) {
+        if (!m_shLoggedTooBig) {
+            std::cerr << "[SplatRenderer] the scene's view-dependent colour is larger than the GPU's texture "
+                      << "size limit; drawing base colours only." << std::endl;
+            m_shLoggedTooBig = true;
+        }
+        drawWithoutSh();
+        return;
+    }
+
+    try {
+        std::vector<uint16_t> data(kShTextureWidth * texRows * 4, 0);
+        for (size_t i = 0; i < modelCount; ++i) {
+            if (m_shBase[i] < 0) continue;
+            const std::vector<uint16_t>& halfs = m_shUploaded[i]->halfs;
+            std::copy(halfs.begin(), halfs.end(),
+                      data.begin() + static_cast<std::ptrdiff_t>(static_cast<size_t>(m_shBase[i]) * SplatShTable::kHalfsPerRow));
+            m_shDegree[i] = m_shUploaded[i]->degree;
+        }
+        glBindTexture(GL_TEXTURE_2D, m_shTexture);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, static_cast<GLsizei>(kShTextureWidth),
+                     static_cast<GLsizei>(texRows), 0, GL_RGBA, GL_HALF_FLOAT, data.data());
+        glBindTexture(GL_TEXTURE_2D, 0);
+    } catch (const std::bad_alloc&) {
+        std::cerr << "[SplatRenderer] not enough memory for the view-dependent colour; drawing base colours only."
+                  << std::endl;
+        m_shDegree.assign(modelCount, 0);
+        drawWithoutSh();
+    }
+}
+
 #ifdef CODEFINE_GLES
 void SplatRenderer::UploadSplatTexture()
 {
-    constexpr size_t kSplatsPerRow = kSplatTextureWidth / 4;
+    constexpr size_t kSplatsPerRow = kSplatTextureWidth / kTexelsPerSplat;
     const size_t count = m_combined.size();
     const size_t rows = std::max<size_t>(1, (count + kSplatsPerRow - 1) / kSplatsPerRow);
 
@@ -1042,7 +1249,7 @@ void SplatRenderer::UploadSplatTexture()
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kSplatTextureWidth, static_cast<GLsizei>(fullRows),
             GL_RGBA, GL_FLOAT, m_combined.data());
     if (remainder > 0)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLint>(fullRows), static_cast<GLsizei>(remainder * 4), 1,
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, static_cast<GLint>(fullRows), static_cast<GLsizei>(remainder * kTexelsPerSplat), 1,
             GL_RGBA, GL_FLOAT, m_combined.data() + fullRows * kSplatsPerRow);
     glBindTexture(GL_TEXTURE_2D, 0);
 }

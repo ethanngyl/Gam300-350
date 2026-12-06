@@ -26,6 +26,7 @@ preferences with QSettings.
 #include <QStringList>
 #include <QUndoStack>
 
+#include <memory>
 #include <vector>
 
 class QAction;
@@ -96,8 +97,9 @@ private:
     void startNextImport();
     // `original` holds the untrimmed data, or is empty if the import was not trimmed.
     // `trimData` is the values the import was trimmed with (stored on the model).
+    // `sh` is the file's view-dependent colour (null if it has none).
     void finishImport(const QString& path, std::vector<SplatVertex>& splats, std::vector<SplatVertex>& original,
-                      const TrimData& trimData);
+                      const TrimData& trimData, std::shared_ptr<const SplatShTable> sh);
     void generateStressTestSphere();               // adds a generated 1M-splat sphere to the scene
     void setMetricsRecording(bool on);             // starts / stops a frame metrics recording
     void showRecordingSummary(const FrameMetrics::RecordingSummary& summary); // non-modal results box

@@ -41,6 +41,11 @@ public:
     const TrimData& GetTrimData() const { return m_trimData; }
     bool IsTrimmed() const { return m_trimmed; }
 
+    //View-dependent colour table the splats' shIndex points into, null if the model has none.
+    //Set when the model is added (SplatRenderer::SetSplats), never changed afterwards.
+    void SetSh(std::shared_ptr<const SplatShTable> sh) { m_sh = std::move(sh); }
+    const std::shared_ptr<const SplatShTable>& GetSh() const { return m_sh; }
+
     void SetName(const std::string& name) { m_name = name; }
     const std::string& GetName() const { return m_name; }
 
@@ -64,6 +69,7 @@ private:
     std::string m_name;
     std::vector<SplatVertex> m_splats; //Copy of splat data
     std::vector<SplatVertex> m_original; //Untrimmed copy, empty if the model was never trimmed
+    std::shared_ptr<const SplatShTable> m_sh; //View-dependent colour, null if none
 
     TrimData m_trimData; //Values used for the last trim
     bool m_trimmed = false; //If the model has been trimmed

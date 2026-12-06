@@ -17,6 +17,7 @@ Push calls redo() straight away, so the edit is applied by the command itself
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -137,6 +138,7 @@ private:
     //Saved while the model is deleted, emptied again once it's restored
     std::vector<SplatVertex> m_splats;
     std::vector<SplatVertex> m_original; //Empty if the model kept no separate untrimmed copy
+    std::shared_ptr<const SplatShTable> m_sh; //The model's view-dependent colour, null if none
     std::string m_name;
     glm::mat4 m_transform = glm::mat4(1.0f);
     TrimData m_trimData{};

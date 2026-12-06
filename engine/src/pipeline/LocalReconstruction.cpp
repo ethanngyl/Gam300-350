@@ -53,7 +53,7 @@ namespace {
     using generation::SafeFileName;
 
     // Must match the backend (config.js defaults).
-    constexpr int kMaxResolution = 1024;
+    constexpr int kMaxResolution = 1920;
     constexpr int kMaxFrames = 200;
     constexpr int kFrameTimeoutMs = 30 * 60 * 1000;
     const QString kMaskModel = QStringLiteral("isnet-general-use");

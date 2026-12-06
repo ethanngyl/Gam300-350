@@ -25,7 +25,7 @@ Progress / errors go to stderr for pipeline.js to parse:
 
 Usage:
     python make_masks.py <images_dir> --colmap-out <dir> --brush-out <dir>
-        [--model isnet-general-use] [--dilate 0.01]
+        [--model isnet-general-use] [--dilate 0.01] [--brush-erode 1]
 """
 
 from __future__ import annotations
@@ -45,6 +45,14 @@ MIN_COVERAGE = 0.01
 # rembg's slow LANCZOS resizes of the full photo, which take longer than the
 # model itself on a GPU.
 MODEL_SIZE = 1024
+
+# Pixels Brush's mask is shrunk by (see clean_mask): enough to drop the edge
+# pixels that blend the object with the background, little enough to keep thin
+# parts such as antennas.
+BRUSH_ERODE_PX = 1
+# Holes in the object's mask smaller than this fraction of the photo are filled
+# in Brush's mask (segmentation slips); larger ones are left as background.
+BRUSH_MAX_HOLE = 0.0005
 
 
 def eprint(*args: object) -> None:
@@ -100,13 +108,23 @@ def load_session(model: str):
     return session
 
 
-def clean_mask(alpha, dilate_frac: float):
-    """Threshold rembg's soft alpha, keep the main object, and grow it a little.
+def clean_mask(alpha, dilate_frac: float, brush_erode_px: int):
+    """Threshold rembg's soft alpha, keep the main object, and return
+    (colmap_mask, brush_mask).
 
     Small specks (stray background bits rembg kept) are dropped by keeping only
     connected components at least 10% the size of the largest one. Holes are
-    filled so texture inside the object is never masked. The slight dilation
-    keeps the silhouette edge, where many good features sit, inside the mask.
+    filled so texture inside the object is never masked.
+
+    COLMAP's mask is grown a little, which keeps the silhouette edge, where many
+    good features sit, inside it. Brush's mask is NOT grown: Brush trains every
+    pixel inside it as part of the object (--alpha-mode transparent), so a grown
+    mask bakes a band of floor / wall colour around the object into the splat,
+    seen as a pale cloudy outline. It is shrunk by brush_erode_px instead, to
+    leave out the edge pixels that blend object and background. For the same
+    reason Brush's mask only fills small holes (segmentation slips inside the
+    object): large ones are background seen through a gap in the object (between
+    legs, inside a handle), which would otherwise train into a cloud of floor.
     """
     import cv2
     import numpy as np
@@ -124,7 +142,18 @@ def clean_mask(alpha, dilate_frac: float):
 
     radius = max(1, round(dilate_frac * min(filled.shape)))
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * radius + 1, 2 * radius + 1))
-    return cv2.dilate(filled, kernel) * 255
+    colmap_mask = cv2.dilate(filled, kernel) * 255
+
+    # Holes = what filling added. Only the small ones go into Brush's mask.
+    brush_mask = binary.copy()
+    hole_count, hole_labels, hole_stats, _ = cv2.connectedComponentsWithStats(filled - binary, connectivity=4)
+    if hole_count > 1:
+        small = 1 + np.flatnonzero(hole_stats[1:, cv2.CC_STAT_AREA] < BRUSH_MAX_HOLE * filled.size)
+        brush_mask[np.isin(hole_labels, small)] = 1
+    if brush_erode_px > 0:
+        size = 2 * brush_erode_px + 1
+        brush_mask = cv2.erode(brush_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    return colmap_mask, brush_mask * 255
 
 
 def main() -> None:
@@ -135,7 +164,11 @@ def main() -> None:
     parser.add_argument("--model", default="isnet-general-use")
     parser.add_argument(
         "--dilate", type=float, default=0.01,
-        help="grow the mask by this fraction of the shorter image side",
+        help="grow COLMAP's mask by this fraction of the shorter image side",
+    )
+    parser.add_argument(
+        "--brush-erode", type=int, default=BRUSH_ERODE_PX,
+        help="shrink Brush's mask by this many pixels (0 = rembg's own edge)",
     )
     args = parser.parse_args()
 
@@ -175,23 +208,27 @@ def main() -> None:
             )
         alpha = remove(small, session=session, only_mask=True).convert("L")
         alpha = np.asarray(alpha.resize(upright.size, Image.BILINEAR))
-        mask = clean_mask(alpha, args.dilate)
-        if mask.mean() / 255 < MIN_COVERAGE:
+        colmap_mask, brush_mask = clean_mask(alpha, args.dilate, args.brush_erode)
+        if colmap_mask.mean() / 255 < MIN_COVERAGE:
             eprint(f"WARNING: no object found in {name}; leaving it unmasked")
-            mask[:] = 255
+            colmap_mask[:] = 255
+            brush_mask[:] = 255
             unmasked += 1
 
-        out = Image.fromarray(mask.astype(np.uint8), mode="L")
-        # Undo the EXIF rotation so the mask lines up with the stored pixels.
+        # Undo the EXIF rotation so the masks line up with the stored pixels.
         undo = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90,
                 8: Image.Transpose.ROTATE_270}.get(orientation)
-        if undo is not None:
-            out = out.transpose(undo)
-        if out.size != raw_size:
-            out = out.resize(raw_size, Image.NEAREST)
 
-        out.save(os.path.join(args.colmap_out, f"{name}.png"))
-        out.save(os.path.join(args.brush_out, f"{os.path.splitext(name)[0]}.png"))
+        def to_stored(mask):
+            out = Image.fromarray(mask.astype(np.uint8), mode="L")
+            if undo is not None:
+                out = out.transpose(undo)
+            if out.size != raw_size:
+                out = out.resize(raw_size, Image.NEAREST)
+            return out
+
+        to_stored(colmap_mask).save(os.path.join(args.colmap_out, f"{name}.png"))
+        to_stored(brush_mask).save(os.path.join(args.brush_out, f"{os.path.splitext(name)[0]}.png"))
         progress((i + 1) / len(names))
 
     if unmasked == len(names):

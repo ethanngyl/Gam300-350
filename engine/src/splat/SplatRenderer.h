@@ -45,7 +45,9 @@ public:
     SplatRenderer(const SplatRenderer&) = delete;
     SplatRenderer& operator=(const SplatRenderer&) = delete;
 
-    void SetSplats(const std::vector<SplatVertex>& splats, std::string splatname);
+    //sh: the model's view-dependent colour (from LoadSplatPly), null to draw its base colour only
+    void SetSplats(const std::vector<SplatVertex>& splats, std::string splatname,
+                   std::shared_ptr<const SplatShTable> sh = nullptr);
     //Removes a model and fixes up the selection; out-of-range indices are ignored
     void RemoveModel(int index);
     //Direct access for editor panels (transform, name); nullptr if out of range
@@ -97,6 +99,9 @@ public:
 
 private:
     void RebuildCombinedBuffer();
+    //Uploads every model's SplatShTable into m_shTexture, one after another, and records where each
+    //model's rows start (m_shBase) and its degree (m_shDegree). Skipped if the tables haven't changed.
+    void UpdateShTexture();
     //Sends the region preview uniforms to the shader that is currently in use
     void SetRegionUniforms(const Shader& shader) const;
 
@@ -157,6 +162,16 @@ private:
     unsigned int m_orderVbo = 0;     //Per-instance splat index, far -> near
     unsigned int m_splatTexture = 0; //RGBA32F copy of m_combined
 #endif
+
+    //View-dependent colour (Gaussian mode only): every model's SplatShTable in one RGBA16F texture,
+    //12 texels per row. Each splat's shIndex is offset by its model's m_shBase in the combined buffer.
+    unsigned int m_shTexture = 0;
+    //Tables in m_shTexture, per model slot (null = none). Held, so a freed table's address can't be
+    //reused by a new one and be mistaken for what is already uploaded.
+    std::vector<std::shared_ptr<const SplatShTable>> m_shUploaded;
+    std::vector<int> m_shBase;   //First row of each model's table in m_shTexture, -1 = none
+    std::vector<int> m_shDegree; //SH degree drawn for each model, 0 = base colour only
+    bool m_shLoggedTooBig = false;
 
     size_t m_totalSplatCount = 0; //Number of models
     size_t m_totalCreatedCount = 0; //Total number of models ever created

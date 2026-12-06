@@ -202,6 +202,7 @@ void DeleteModelCommand::redo() {
     if (&m_model->SourceSplats() != &m_model->splats()) {
         m_original = m_model->SourceSplats();
     }
+    m_sh = m_model->GetSh();
     m_name = m_model->GetName();
     m_transform = m_model->GetTransform();
     m_trimData = m_model->GetTrimData();
@@ -226,7 +227,7 @@ void DeleteModelCommand::undo() {
         return;
     }
 
-    m_renderer->SetSplats(m_splats, m_name);
+    m_renderer->SetSplats(m_splats, m_name, m_sh);
     const int index = static_cast<int>(m_renderer->ModelCount()) - 1;
     m_model = m_renderer->GetModel(index);
     m_model->SetTransform(m_transform);
@@ -240,4 +241,5 @@ void DeleteModelCommand::undo() {
     //The scene holds the data again, free the saved copy
     std::vector<SplatVertex>().swap(m_splats);
     std::vector<SplatVertex>().swap(m_original);
+    m_sh.reset();
 }

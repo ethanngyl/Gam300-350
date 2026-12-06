@@ -37,7 +37,7 @@
 | Server and folders | `port` (5005), `jobsDir` (`backend/jobs`), `dataDir` (`backend/data`), `engineSamplesDir`, `repoRoot`. |
 | Tools | `colmapBin`, `brushBin`, `pythonBin`, and the scripts `frameScript`, `normalizeScript`, `autoCropScript`, `maskScript`, `coverScript`, `thumbScript`, and `maskModel` (`isnet-general-use`). |
 | Build queue | `maxRunningJobsPerUser` (1), `maxRunningJobs` (0 = no machine-wide cap). |
-| Training | `trainIters` (10000), `minTrainIters` 1000, `maxTrainIters` 30000, `maxResolution` (1024), `brushItersFlag`, `brushHasAlphaMode`. |
+| Training | `trainIters` (10000), `minTrainIters` 1000, `maxTrainIters` 30000, `maxResolution` (1920), `brushItersFlag`, `brushHasAlphaMode`. |
 | COLMAP | `colmapUseGpu`, `colmapExtractionUseGpuFlag`, `colmapMatchingUseGpuFlag`, `colmapStrictMatcherArgs`, `colmapStrictMapperArgs`, `colmapFastMapperArgs`. |
 | Uploads | `maxJsonBodyMB` 2, `maxFiles` 400, `maxFileSizeMB` 30, `maxMediaFiles` 10, `maxMediaSizeMB` (2048), `maxResultSizeMB` 500, `maxAvatarKB` 256. |
 | Frames | `frameFps` (2), `frameMaxFrames` (200), `frameMaxFps` 30, `frameTimeoutMin` (30). |

@@ -952,13 +952,14 @@ void MainWindow::startNextImport() {
     // Parse on a worker thread: large scans take seconds and must not freeze
     // the editor. The renderer is only touched back on the GUI thread.
     auto splats = std::make_shared<std::vector<SplatVertex>>();
+    auto sh = std::make_shared<std::shared_ptr<const SplatShTable>>(); // view-dependent colour, if the file has it
     // Wide path: folder names with any characters open (see LoadSplatPly).
     const std::filesystem::path nativePath = QDir::toNativeSeparators(path).toStdWString();
     auto original = std::make_shared<std::vector<SplatVertex>>(); // filled only when trimmed
     const bool trim = m_trimOnImportAction->isChecked();
     const TrimData trimSettings = m_trimSettings;
-    m_loadThread = QThread::create([splats, original, nativePath, trim, trimSettings] {
-        *splats = LoadSplatPly(nativePath); // returns nothing (logged) if it runs out of memory
+    m_loadThread = QThread::create([splats, sh, original, nativePath, trim, trimSettings] {
+        *splats = LoadSplatPly(nativePath, sh.get()); // returns nothing (logged) if it runs out of memory
         if (trim && !splats->empty()) {
             try {
                 std::vector<SplatVertex> trimmed = TrimSplats(*splats, trimSettings);
@@ -972,11 +973,11 @@ void MainWindow::startNextImport() {
             }
         }
     });
-    connect(m_loadThread, &QThread::finished, this, [this, splats, original, path, trimSettings] {
+    connect(m_loadThread, &QThread::finished, this, [this, splats, sh, original, path, trimSettings] {
         m_loadThread->deleteLater();
         m_loadThread = nullptr;
         try {
-            finishImport(path, *splats, *original, trimSettings);
+            finishImport(path, *splats, *original, trimSettings, *sh);
         } catch (const std::bad_alloc&) {
             // Caught here (not only in EditorApplication::notify) so the files still waiting get imported
             qWarning("Out of memory importing %s.", qPrintable(QDir::toNativeSeparators(path)));
@@ -991,7 +992,8 @@ void MainWindow::startNextImport() {
 }
 
 void MainWindow::finishImport(const QString& path, std::vector<SplatVertex>& splats,
-                              std::vector<SplatVertex>& original, const TrimData& trimData) {
+                              std::vector<SplatVertex>& original, const TrimData& trimData,
+                              std::shared_ptr<const SplatShTable> sh) {
     setImportBusy(m_pendingImports.isEmpty() ? QString() : QFileInfo(m_pendingImports.front()).fileName());
 
     const QString fileName = QFileInfo(path).fileName();
@@ -1009,7 +1011,7 @@ void MainWindow::finishImport(const QString& path, std::vector<SplatVertex>& spl
 
     const size_t count = splats.size();
     const size_t originalCount = original.empty() ? count : original.size();
-    renderer->SetSplats(splats, fileName.toStdString());
+    renderer->SetSplats(splats, fileName.toStdString(), std::move(sh));
     // Downloaded models are deleted on sign-out, so they don't belong in Recent.
     if (!BackendClient::IsCachedModel(path)) {
         addRecentFile(path);
@@ -2106,13 +2108,14 @@ void MainWindow::saveGeneratedObj(const QString& plyPath, const GenerationFollow
     // Import the splats read for the copy rather than reading the .ply a second time.
     const bool importAfter = followUp.importIntoScene;
     auto splats = std::make_shared<std::vector<SplatVertex>>();
+    auto sh = std::make_shared<std::shared_ptr<const SplatShTable>>(); // view-dependent colour, read only when imported
     auto original = std::make_shared<std::vector<SplatVertex>>(); // filled only when trimmed
     const bool trim = m_trimOnImportAction->isChecked();
     const TrimData trimSettings = m_trimSettings;
     // Load and convert on a worker thread: big scans take seconds and the .obj can be hundreds of MB.
-    m_copyThread = QThread::create([result, splats, original, source, nativeDest, options, importAfter, trim,
+    m_copyThread = QThread::create([result, splats, sh, original, source, nativeDest, options, importAfter, trim,
                                     trimSettings] {
-        *splats = LoadSplatPly(source);
+        *splats = LoadSplatPly(source, importAfter ? sh.get() : nullptr);
         if (splats->empty()) {
             result->error = "The new model could not be read.";
             return;
@@ -2133,13 +2136,13 @@ void MainWindow::saveGeneratedObj(const QString& plyPath, const GenerationFollow
         }
     });
     connect(m_copyThread, &QThread::finished, this,
-            [this, result, splats, original, plyPath, dest, fileName, importAfter, trimSettings] {
+            [this, result, splats, sh, original, plyPath, dest, fileName, importAfter, trimSettings] {
         m_copyThread->deleteLater();
         m_copyThread = nullptr;
         if (importAfter && !splats->empty()) {
             SplatRenderer* renderer = m_viewport->renderer();
             if (renderer && renderer->ModelCount() < static_cast<size_t>(SplatRenderer::kMaxModels)) {
-                finishImport(plyPath, *splats, *original, trimSettings);
+                finishImport(plyPath, *splats, *original, trimSettings, *sh);
             } else {
                 importSplat(plyPath); // GL not ready or scene full: the import queue handles (and reports) both
             }

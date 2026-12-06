@@ -11,8 +11,9 @@ object and scaled down to fit --size.
 
 Masks are white = object and match the photo's stored pixels (before its
 EXIF rotation), so the mask is applied first and the result turned upright.
-make_masks.py also grows each mask a little past the object (--dilate)
-so training keeps its edges; that rim of background is shrunk away here.
+The masks read here are Brush's (<job>/masks), which make_masks.py keeps on
+the object's outline (only COLMAP's are grown past it), so the edge is only
+softened here.
 
 Errors go to stderr as "ERROR: <message>" with exit code 1.
 
@@ -28,9 +29,10 @@ import sys
 from PIL import Image, ImageFilter
 
 IMAGE_EXTS = (".jpg", ".jpeg", ".png")
-# How far make_masks.py grows masks past the object, as a fraction of the
-# photo's shorter side (its --dilate default).
-MASK_GROWTH = 0.01
+# How far the masks read here extend past the object, as a fraction of the
+# photo's shorter side. 0: make_masks.py only grows COLMAP's masks (--dilate),
+# not Brush's, which are the ones in <job>/masks.
+MASK_GROWTH = 0.0
 # make_masks.py leaves a photo fully white when it found no object in it;
 # masks covering more than this are skipped as such.
 MAX_COVERAGE = 0.9
