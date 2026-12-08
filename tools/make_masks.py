@@ -219,7 +219,7 @@ def main() -> None:
         undo = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90,
                 8: Image.Transpose.ROTATE_270}.get(orientation)
 
-        def to_stored(mask):
+        def to_stored(mask, undo=undo, raw_size=raw_size):
             out = Image.fromarray(mask.astype(np.uint8), mode="L")
             if undo is not None:
                 out = out.transpose(undo)
