@@ -14,11 +14,17 @@ so the web app and the desktop editor write the same file:
 - splats fainter than minAlpha are dropped;
 - geometry 'points' writes one coloured vertex per splat, 'mesh' one small
   ellipsoid per splat (octahedron, or icosahedron for highDetail) shaped by
-  the Gaussian's scale (times sigmaScale) and rotation;
+  the Gaussian's scale (times sigmaScale) and rotation; opacityAwareSize
+  shrinks faint splats to where they are still visible, and
+  dropLargestPercent leaves out the biggest splats (haze and floaters);
 - vertex colours use the "v x y z r g b" extension (Blender, MeshLab);
-- 'mesh' also gets a colour texture (one texel per splat, laid out along a
-  Z-order curve) plus a .mtl, like the engine, so the colours show up in
-  Blender and Unity, which don't display vertex colours by default.
+- 'mesh' also gets a colour texture (a 4x4 or 2x2 texel block per splat,
+  laid out along a Z-order curve) plus a .mtl with it as diffuse and
+  emission, like the engine, so the colours show up in Blender and Unity,
+  which don't display vertex colours by default;
+- 'mesh' also gets two normals per splat ("vn", its thin axis and the
+  opposite), so viewers light each ellipsoid like a flat patch of surface
+  instead of a small ball.
 Used by plyToObj.worker.js so a large model doesn't freeze the page.
 - parsePlyHeader(bytes)
 Reads a .ply header: { format, elements, headerLength }.
@@ -36,10 +42,24 @@ The engine's Export dialog defaults, and its "Up to N vertices" estimate.
 // Same as the engine's ExportDialog defaults.
 export const OBJ_EXPORT_DEFAULTS = Object.freeze({
     geometry: 'mesh', // 'points' | 'mesh'
-    highDetail: false, // mesh: octahedron (8 tris) or icosahedron (20 tris)
+    highDetail: true, // mesh: octahedron (8 tris) or icosahedron (20 tris)
     sigmaScale: 1.5, // mesh ellipsoid radius, in standard deviations
+    opacityAwareSize: true, // mesh: shrink faint splats to where they are still visible
+    dropLargestPercent: 0.5, // mesh: leave out this share of the biggest splats (0 = off)
     minAlpha: 0.1, // skip splats fainter than this
 })
+
+// Opacity at which a splat stops being visible. An opacity-aware ellipsoid
+// reaches out to where alpha * exp(-r^2 / 2) drops to this, scaled so a fully
+// opaque splat keeps sigmaScale (SplatExporter.cpp RadiusFactor).
+const VISIBLE_ALPHA = 0.05
+
+/** Multiplier on sigmaScale for a splat of this opacity: 1 when opaque, 0 when invisible. */
+function radiusFactor(alpha, opacityAware) {
+    if (!opacityAware || alpha >= 1) return 1
+    if (alpha <= VISIBLE_ALPHA) return 0
+    return Math.sqrt(Math.log(alpha / VISIBLE_ALPHA) / Math.log(1 / VISIBLE_ALPHA))
+}
 
 import { crc32 } from './zipStore.js'
 
@@ -165,14 +185,24 @@ function compactEvenBits(v) {
 // Largest texture side most engines accept (Unity's limit).
 const MAX_TEXTURE_SIZE = 16384
 
+// Each splat fills its own square block of texels and its UV is the block's
+// centre, so bilinear filtering only reads the splat's own colour instead of
+// bleeding in its neighbours'. 4x4 blocks also survive Unity's default BC1/DXT1
+// compression (it stores each 4x4 tile as two colours and two blends of them,
+// so a tile of four splats gets blotchy); they are used while the texture stays
+// within Unity's default 2048 import size, otherwise 2x2 (SplatExporter.cpp
+// TexelBlockSize).
+const UNITY_DEFAULT_TEXTURE_SIZE = 2048
+const texelBlockSize = (blocksPerSide) => (blocksPerSide * 4 <= UNITY_DEFAULT_TEXTURE_SIZE ? 4 : 2)
+
 /**
- * Puts each splat's colour in its own texel. Splats are ordered along a
+ * Puts each splat's colour in its own texel block. Splats are ordered along a
  * Z-order curve through space and laid out along a Z-order curve in the
- * texture, so mipmaps average neighbouring colours instead of random ones.
+ * texture, so smaller mipmaps average neighbouring colours instead of random ones.
  * @param {Float32Array} positions  xyz per splat.
  * @param {Uint8Array} colors       rgb bytes per splat.
  * @param {number} count            Splats in use (the arrays may be longer).
- * @returns {{ size: number, rgb: Uint8Array, uvs: Float32Array }}  uvs: texel
+ * @returns {{ size: number, rgb: Uint8Array, uvs: Float32Array }}  uvs: block
  *          centre per splat, v = 0 at the top.
  */
 function buildColorTexture(positions, colors, count) {
@@ -198,7 +228,9 @@ function buildColorTexture(positions, colors, count) {
     order.sort((a, b) => codes[a] - codes[b])
 
     const side = Math.max(Math.ceil(Math.sqrt(count)), 1)
-    const size = 2 ** Math.ceil(Math.log2(side))
+    const blocks = 2 ** Math.ceil(Math.log2(side))
+    const block = texelBlockSize(blocks)
+    const size = blocks * block
     if (size > MAX_TEXTURE_SIZE) {
         throw new Error('Too many splats for a colour texture. Raise the minimum opacity to export fewer splats.')
     }
@@ -206,14 +238,18 @@ function buildColorTexture(positions, colors, count) {
     const uvs = new Float32Array(count * 2)
     for (let rank = 0; rank < count; ++rank) {
         const index = order[rank]
-        const x = compactEvenBits(rank)
-        const y = compactEvenBits(rank >>> 1)
-        const texel = (y * size + x) * 3
-        rgb[texel] = colors[index * 3]
-        rgb[texel + 1] = colors[index * 3 + 1]
-        rgb[texel + 2] = colors[index * 3 + 2]
-        uvs[index * 2] = (x + 0.5) / size
-        uvs[index * 2 + 1] = (y + 0.5) / size
+        const x = compactEvenBits(rank) * block
+        const y = compactEvenBits(rank >>> 1) * block
+        for (let dy = 0; dy < block; ++dy) {
+            for (let dx = 0; dx < block; ++dx) {
+                const texel = ((y + dy) * size + x + dx) * 3
+                rgb[texel] = colors[index * 3]
+                rgb[texel + 1] = colors[index * 3 + 1]
+                rgb[texel + 2] = colors[index * 3 + 2]
+            }
+        }
+        uvs[index * 2] = (x + block / 2) / size
+        uvs[index * 2 + 1] = (y + block / 2) / size
     }
     return { size, rgb, uvs }
 }
@@ -282,16 +318,20 @@ function encodePng(size, rgb) {
     return png
 }
 
-// The .mtl for a textured .obj: a white diffuse colour multiplied by the colour texture.
+// The .mtl for a textured .obj: a white diffuse colour multiplied by the colour
+// texture, plus the same texture as emission so Blender (which imports map_Ke
+// as an emission colour) shows the captured colours like the splat viewer.
 function objMaterial(pngFile) {
     return '# Exported by Genesis Alpha Build\n'
         + 'newmtl splats\n'
         + 'Ka 0 0 0\n'
         + 'Kd 1 1 1\n'
         + 'Ks 0 0 0\n'
+        + 'Ke 1 1 1\n'
         + 'd 1\n'
         + 'illum 1\n'
         + 'map_Kd ' + pngFile + '\n'
+        + 'map_Ke ' + pngFile + '\n'
 }
 
 // File name stem safe for an .obj's mtllib / map_Kd lines, which many tools split at spaces.
@@ -369,6 +409,33 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
     const unit = shape.vertices
     const minAlpha = Number(opts.minAlpha) || 0
     const sigma = Number(opts.sigmaScale) || OBJ_EXPORT_DEFAULTS.sigmaScale
+    const opacityAware = isMesh && Boolean(opts.opacityAwareSize)
+    const dropPercent = isMesh ? Math.min(Math.max(Number(opts.dropLargestPercent) || 0, 0), 100) : 0
+    const filterMesh = opacityAware || dropPercent > 0
+
+    const readAlpha = (base) => 1 / (1 + Math.exp(-rOpacity(base)))
+    const finitePosition = (base) => Number.isFinite(rx(base)) && Number.isFinite(ry(base)) && Number.isFinite(rz(base))
+    // A mesh splat's largest ellipsoid radius before sigmaScale (SplatExporter.cpp SelectMeshSplats).
+    const meshRadius = (base, alpha) =>
+        Math.exp(Math.max(rS0(base), rS1(base), rS2(base))) * radiusFactor(alpha, opacityAware)
+
+    // Mesh only: splats with no size, or bigger than maxRadius (the largest
+    // dropPercent of the rest), are left out. They are mostly background haze
+    // and floaters, which solid ellipsoids turn into blobs covering the model.
+    let maxRadius = Infinity
+    if (dropPercent > 0) {
+        const radii = new Float64Array(count)
+        let n = 0
+        for (let i = 0; i < count; ++i) {
+            const base = offset + i * stride
+            const alpha = readAlpha(base)
+            if (alpha < minAlpha || !finitePosition(base)) continue
+            const r = meshRadius(base, alpha)
+            if (r > 0) radii[n++] = r
+        }
+        const keep = Math.ceil(n * (1 - dropPercent / 100))
+        if (keep < n) maxRadius = keep === 0 ? -Infinity : radii.subarray(0, n).sort()[keep - 1]
+    }
 
     // Mesh exports are textured, as in the engine (it textures whenever there are faces).
     const stem = safeFileStem(opts.fileStem)
@@ -378,6 +445,10 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
     // Kept splats' positions and colours, for the texture.
     const keptPositions = isMesh ? new Float32Array(count * 3) : null
     const keptColors = isMesh ? new Uint8Array(count * 3) : null
+    // Each kept splat's thin axis (its flat side's direction, the surface
+    // normal up to sign) and which local axis that is, for the "vn" lines.
+    const keptNormals = isMesh ? new Float32Array(count * 3) : null
+    const keptThinAxis = isMesh ? new Uint8Array(count) : null
     let text = ''
     const push = (s) => {
         text += s
@@ -396,13 +467,17 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
         if ((i & (progressEvery - 1)) === 0) onProgress((i / count) * passWeight)
         const base = offset + i * stride
 
-        const alpha = 1 / (1 + Math.exp(-rOpacity(base)))
+        const alpha = readAlpha(base)
         if (alpha < minAlpha) continue
         // Loader's "upside down fix": y flipped.
         const px = rx(base)
         const py = -ry(base)
         const pz = rz(base)
         if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) continue
+        if (isMesh && filterMesh) {
+            const r = meshRadius(base, alpha)
+            if (!(r > 0) || r > maxRadius) continue
+        }
 
         const cr = colorByte(0.5 + SH_C0 * rDc0(base))
         const cg = colorByte(0.5 + SH_C0 * rDc1(base))
@@ -420,7 +495,6 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
         keptColors[kept * 3] = cr
         keptColors[kept * 3 + 1] = cg
         keptColors[kept * 3 + 2] = cb
-        ++kept
 
         // rot_0..3 are (w, x, y, z), not always unit length. The y flip maps
         // the quaternion to (w, -x, y, -z) (SplatLoader.cpp).
@@ -438,9 +512,18 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
         const m10 = 2 * (qx * qy + qw * qz), m11 = 1 - 2 * (qx * qx + qz * qz), m12 = 2 * (qy * qz - qw * qx)
         const m20 = 2 * (qx * qz - qw * qy), m21 = 2 * (qy * qz + qw * qx), m22 = 1 - 2 * (qx * qx + qy * qy)
 
-        const sx = Math.exp(rS0(base)) * sigma
-        const sy = Math.exp(rS1(base)) * sigma
-        const sz = Math.exp(rS2(base)) * sigma
+        const radius = sigma * radiusFactor(alpha, opacityAware)
+        const sx = Math.exp(rS0(base)) * radius
+        const sy = Math.exp(rS1(base)) * radius
+        const sz = Math.exp(rS2(base)) * radius
+
+        // Thin axis = smallest scale; its direction is that column of the rotation.
+        const thin = sx <= sy ? (sx <= sz ? 0 : 2) : (sy <= sz ? 1 : 2)
+        keptThinAxis[kept] = thin
+        keptNormals[kept * 3] = thin === 0 ? m00 : thin === 1 ? m01 : m02
+        keptNormals[kept * 3 + 1] = thin === 0 ? m10 : thin === 1 ? m11 : m12
+        keptNormals[kept * 3 + 2] = thin === 0 ? m20 : thin === 1 ? m21 : m22
+        ++kept
         for (let k = 0; k < unit.length; ++k) {
             const ux = unit[k][0] * sx, uy = unit[k][1] * sy, uz = unit[k][2] * sz
             push('v ' + formatFloat(px + m00 * ux + m01 * uy + m02 * uz)
@@ -450,7 +533,9 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
     }
 
     if (kept === 0) {
-        throw new Error('There are no splats to export (all of them are below the minimum opacity).')
+        throw new Error(isMesh && filterMesh
+            ? 'There are no splats to export (all of them are too faint or too large).'
+            : 'There are no splats to export (all of them are below the minimum opacity).')
     }
 
     let triangleCount = 0
@@ -461,18 +546,34 @@ export function convertPlyToObj(buffer, options = OBJ_EXPORT_DEFAULTS, onProgres
         for (let s = 0; s < kept; ++s) {
             push('vt ' + formatFloat(texture.uvs[s * 2]) + ' ' + formatFloat(1 - texture.uvs[s * 2 + 1]) + '\n')
         }
+        // Two "vn" per splat: its thin axis (2s+1, front side) and the opposite (2s+2, back side).
+        for (let s = 0; s < kept; ++s) {
+            const nx = keptNormals[s * 3], ny = keptNormals[s * 3 + 1], nz = keptNormals[s * 3 + 2]
+            push('vn ' + nx.toFixed(4) + ' ' + ny.toFixed(4) + ' ' + nz.toFixed(4) + '\n'
+                + 'vn ' + (-nx).toFixed(4) + ' ' + (-ny).toFixed(4) + ' ' + (-nz).toFixed(4) + '\n')
+        }
         push('usemtl splats\n')
 
-        // Every vertex of splat s uses splat s's texel.
+        // Every vertex of splat s uses splat s's texel, and every triangle the
+        // normal of the side of the thin axis it is on (by its centre), so the
+        // ellipsoid is lit like a flat patch of surface instead of a small ball.
         const nv = unit.length
         const idx = shape.indices
+        const backSide = [0, 1, 2].map((axis) => {
+            const sides = []
+            for (let t = 0; t < idx.length; t += 3) {
+                sides.push(unit[idx[t]][axis] + unit[idx[t + 1]][axis] + unit[idx[t + 2]][axis] < 0 ? 1 : 0)
+            }
+            return sides
+        })
         for (let s = 0; s < kept; ++s) {
             if ((s & (progressEvery - 1)) === 0) onProgress(passWeight + (s / kept) * (1 - passWeight))
             const first = s * nv + 1 // OBJ indices start at 1
-            const uv = '/' + (s + 1)
+            const sides = backSide[keptThinAxis[s]]
             for (let t = 0; t < idx.length; t += 3) {
-                push('f ' + (first + idx[t]) + uv + ' ' + (first + idx[t + 1]) + uv
-                    + ' ' + (first + idx[t + 2]) + uv + '\n')
+                const corner = '/' + (s + 1) + '/' + (s * 2 + 1 + sides[t / 3])
+                push('f ' + (first + idx[t]) + corner + ' ' + (first + idx[t + 1]) + corner
+                    + ' ' + (first + idx[t + 2]) + corner + '\n')
             }
         }
         triangleCount = kept * (idx.length / 3)

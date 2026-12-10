@@ -19,6 +19,7 @@ remembers the last choices with QSettings.
 
 #include <cstddef>
 
+class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
 class QLabel;
@@ -44,6 +45,8 @@ private:
     QComboBox* m_geometry = nullptr;
     QComboBox* m_detail = nullptr;
     QDoubleSpinBox* m_sigma = nullptr;
+    QCheckBox* m_opacitySize = nullptr;
+    QDoubleSpinBox* m_dropLargest = nullptr;
     QDoubleSpinBox* m_minAlpha = nullptr;
     QLabel* m_description = nullptr;
     QLabel* m_estimate = nullptr;

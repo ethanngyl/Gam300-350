@@ -65,7 +65,7 @@ UnitShape MakeIcosahedron() {
     return s;
 }
 
-//sRGB colour texture for mesh exports, one texel per splat.
+//sRGB colour texture for mesh exports, one block of texels per splat.
 struct ColorTexture {
     uint32_t size = 0;        //Width and height in pixels (a power of two); 0 = no texture
     std::vector<uint8_t> rgb; //size * size * 3 bytes, row 0 at the top
@@ -81,6 +81,13 @@ struct Mesh {
     ColorTexture texture;
     std::vector<glm::vec2> splatUvs;
     size_t verticesPerSplat = 0;
+
+    //Ellipsoid meshes only, for .obj normals: each splat's thin axis (its flat side's direction),
+    //and per triangle whether it sits on the negative side of that axis. Every triangle on one
+    //side then shares one normal, so a viewer lights the ellipsoid like a flat patch of surface
+    //instead of a small ball (which, over thousands of splats, looks speckled).
+    std::vector<glm::vec3> splatNormals;
+    std::vector<uint8_t> triangleBackSide;
 };
 
 std::array<uint8_t, 4> ColorBytes(const SplatVertex& s) {
@@ -112,10 +119,25 @@ uint32_t CompactEvenBits(uint64_t v) {
 //Largest texture side most engines accept (Unity's limit).
 constexpr uint32_t kMaxTextureSize = 16384;
 
-//Puts each splat's colour in its own texel and returns the texel centre for each splat.
+//Each splat's colour fills its own square block of texels, and its UV is the block's centre
+//(the corner its four middle texels share). Bilinear filtering at that point then only reads
+//the splat's own colour, so importers that ignore the .glb's nearest-filter sampler (and every
+//.obj importer, which has no way to ask for one) don't bleed neighbouring splats together.
+//4x4 blocks also survive block compression: Unity compresses imported textures to BC1/DXT1 by
+//default, which stores each 4x4 texel tile as two colours and two blends of them, so a tile
+//holding four splats' colours gets visibly blotchy, while a tile of one colour stays exact.
+//4x4 is used while the texture stays within kUnityDefaultTextureSize (Unity's default import
+//size; a bigger texture is scaled down there, merging blocks again), otherwise 2x2.
+constexpr uint32_t kUnityDefaultTextureSize = 2048;
+
+uint32_t TexelBlockSize(uint64_t blocksPerSide) {
+    return blocksPerSide * 4 <= kUnityDefaultTextureSize ? 4u : 2u;
+}
+
+//Puts each splat's colour in its own texel block and returns the block centre for each splat.
 //Splats are ordered along a Z-order curve through space and laid out along a Z-order curve
-//in the texture, so every 2x2 (4x4, ...) block holds splats that sit next to each other.
-//Mipmaps then average neighbouring colours instead of random ones.
+//in the texture, so every 2x2 (4x4, ...) group of blocks holds splats that sit next to each
+//other. Smaller mipmaps then average neighbouring colours instead of random ones.
 ColorTexture BuildColorTexture(const std::vector<SplatVertex>& splats, std::vector<glm::vec2>& splatUvs) {
     const size_t count = splats.size();
     glm::vec3 lo(std::numeric_limits<float>::max());
@@ -138,24 +160,30 @@ ColorTexture BuildColorTexture(const std::vector<SplatVertex>& splats, std::vect
 
     ColorTexture texture;
     const auto side = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(count))));
-    texture.size = std::bit_ceil(std::max(side, 1u));
-    if (texture.size > kMaxTextureSize) {
+    const uint64_t blocks = std::bit_ceil(std::max(side, 1u)); //Blocks per row and column
+    const uint32_t block = TexelBlockSize(blocks);
+    if (blocks * block > kMaxTextureSize) {
         throw std::runtime_error("Too many splats for a colour texture. Raise the minimum opacity to export fewer splats.");
     }
+    texture.size = static_cast<uint32_t>(blocks * block);
     texture.rgb.assign(static_cast<size_t>(texture.size) * texture.size * 3, 0);
 
     splatUvs.resize(count);
     const float invSize = 1.0f / static_cast<float>(texture.size);
     for (uint64_t rank = 0; rank < count; ++rank) {
         const uint32_t index = order[rank];
-        const uint32_t x = CompactEvenBits(rank);
-        const uint32_t y = CompactEvenBits(rank >> 1);
+        const uint32_t x = CompactEvenBits(rank) * block;
+        const uint32_t y = CompactEvenBits(rank >> 1) * block;
         const auto color = ColorBytes(splats[index]);
-        uint8_t* texel = &texture.rgb[(static_cast<size_t>(y) * texture.size + x) * 3];
-        texel[0] = color[0];
-        texel[1] = color[1];
-        texel[2] = color[2];
-        splatUvs[index] = glm::vec2((x + 0.5f) * invSize, (y + 0.5f) * invSize);
+        for (uint32_t dy = 0; dy < block; ++dy) {
+            for (uint32_t dx = 0; dx < block; ++dx) {
+                uint8_t* texel = &texture.rgb[(static_cast<size_t>(y + dy) * texture.size + x + dx) * 3];
+                texel[0] = color[0];
+                texel[1] = color[1];
+                texel[2] = color[2];
+            }
+        }
+        splatUvs[index] = glm::vec2((x + block * 0.5f) * invSize, (y + block * 0.5f) * invSize);
     }
     return texture;
 }
@@ -285,6 +313,42 @@ std::vector<SplatVertex> BakeSources(const std::vector<ExportSource>& sources, f
     return out;
 }
 
+//Opacity at which a splat stops being visible. An opacity-aware ellipsoid reaches out to where
+//alpha * exp(-r^2 / 2) drops to this, scaled so a fully opaque splat keeps sigmaScale.
+constexpr float kVisibleAlpha = 0.05f;
+
+//Multiplier on sigmaScale for a splat of this opacity: 1 when opaque, 0 when invisible.
+float RadiusFactor(float alpha, bool opacityAware) {
+    if (!opacityAware || alpha >= 1.0f) return 1.0f;
+    if (alpha <= kVisibleAlpha) return 0.0f;
+    return std::sqrt(std::log(alpha / kVisibleAlpha) / std::log(1.0f / kVisibleAlpha));
+}
+
+//Mesh exports only: drops splats that would have no size, then the largest dropLargestPercent
+//of the rest. Those are mostly background haze and floaters, which a solid ellipsoid turns
+//into big blobs that cover the detail behind them.
+std::vector<SplatVertex> SelectMeshSplats(const std::vector<SplatVertex>& splats, const ExportOptions& options) {
+    auto radius = [&options](const SplatVertex& s) {
+        return std::max({ s.scale.x, s.scale.y, s.scale.z }) * RadiusFactor(s.alpha, options.opacityAwareSize);
+    };
+    std::vector<SplatVertex> out;
+    out.reserve(splats.size());
+    for (const SplatVertex& s : splats) {
+        if (radius(s) > 0.0f) out.push_back(s);
+    }
+
+    const double percent = std::clamp(static_cast<double>(options.dropLargestPercent), 0.0, 100.0);
+    const auto keep = static_cast<size_t>(std::ceil(static_cast<double>(out.size()) * (1.0 - percent / 100.0)));
+    if (keep >= out.size()) return out;
+    if (keep == 0) return {};
+    std::vector<float> radii(out.size());
+    std::transform(out.begin(), out.end(), radii.begin(), radius);
+    std::nth_element(radii.begin(), radii.begin() + static_cast<std::ptrdiff_t>(keep - 1), radii.end());
+    const float limit = radii[keep - 1];
+    std::erase_if(out, [&](const SplatVertex& s) { return radius(s) > limit; });
+    return out;
+}
+
 Mesh BuildMesh(const std::vector<SplatVertex>& splats, const ExportOptions& options) {
     Mesh mesh;
     if (options.geometry == ExportGeometry::Points || !ExportFormatSupportsMesh(options.format)) {
@@ -304,13 +368,31 @@ Mesh BuildMesh(const std::vector<SplatVertex>& splats, const ExportOptions& opti
         mesh.texture = BuildColorTexture(splats, mesh.splatUvs);
         mesh.verticesPerSplat = shape.vertices.size();
     }
+    const size_t triangles = shape.indices.size() / 3;
+    //Only .obj carries normals: .glb's material is unlit, and .ply/.stl viewers compute their own.
+    const bool normals = options.format == ExportFormat::Obj;
+    //Which side of each local axis every shape triangle is on (by its centre); a triangle
+    //across the rim counts as the side most of it is on.
+    std::array<std::vector<uint8_t>, 3> backSide;
+    if (normals) {
+        for (int axis = 0; axis < 3; ++axis) {
+            backSide[axis].resize(triangles);
+            for (size_t t = 0; t < triangles; ++t) {
+                const glm::vec3 centre = shape.vertices[shape.indices[t * 3]] + shape.vertices[shape.indices[t * 3 + 1]] +
+                                         shape.vertices[shape.indices[t * 3 + 2]];
+                backSide[axis][t] = centre[axis] < 0.0f ? 1 : 0;
+            }
+        }
+        mesh.splatNormals.reserve(splats.size());
+        mesh.triangleBackSide.reserve(splats.size() * triangles);
+    }
     mesh.positions.reserve(splats.size() * shape.vertices.size());
     mesh.colors.reserve(splats.size() * shape.vertices.size());
     mesh.indices.reserve(splats.size() * shape.indices.size());
 
     for (const SplatVertex& s : splats) {
         const glm::mat3 rotation = glm::mat3_cast(ToQuat(s.rotation));
-        const glm::vec3 radii = s.scale * options.sigmaScale;
+        const glm::vec3 radii = s.scale * (options.sigmaScale * RadiusFactor(s.alpha, options.opacityAwareSize));
         const auto color = ColorBytes(s);
         const uint32_t base = static_cast<uint32_t>(mesh.positions.size());
         for (const glm::vec3& u : shape.vertices) {
@@ -318,6 +400,14 @@ Mesh BuildMesh(const std::vector<SplatVertex>& splats, const ExportOptions& opti
             mesh.colors.push_back(color);
         }
         for (uint32_t i : shape.indices) mesh.indices.push_back(base + i);
+        if (normals) {
+            //The thin axis is the one with the smallest scale: splats are mostly flat discs
+            //lying on the surface, so it is the surface normal (up to sign, which each side's
+            //triangles supply).
+            const int thin = s.scale.x <= s.scale.y ? (s.scale.x <= s.scale.z ? 0 : 2) : (s.scale.y <= s.scale.z ? 1 : 2);
+            mesh.splatNormals.push_back(glm::normalize(rotation[thin]));
+            mesh.triangleBackSide.insert(mesh.triangleBackSide.end(), backSide[thin].begin(), backSide[thin].end());
+        }
     }
     return mesh;
 }
@@ -489,28 +579,51 @@ void WriteObj(Writer& w, const Mesh& mesh, const std::string& mtlFile) {
         w.number(uv.x, 7); w.text(" ");
         w.number(1.0f - uv.y, 7); w.text("\n");
     }
+    //Two normals per splat, its thin axis and the opposite: normal 2i+1 for the front side,
+    //2i+2 for the back side (1-based).
+    const bool normals = mesh.splatNormals.size() == mesh.splatUvs.size() &&
+                         mesh.triangleBackSide.size() == mesh.indices.size() / 3;
+    if (normals) {
+        for (const glm::vec3& n : mesh.splatNormals) {
+            for (float sign : { 1.0f, -1.0f }) {
+                w.text("vn ");
+                w.number(n.x * sign, 4); w.text(" ");
+                w.number(n.y * sign, 4); w.text(" ");
+                w.number(n.z * sign, 4); w.text("\n");
+            }
+        }
+    }
     w.text("usemtl splats\n");
     for (size_t i = 0; i < mesh.indices.size(); ++i) {
         if (i % 3 == 0) w.text("f");
         const uint64_t vertex = static_cast<uint64_t>(mesh.indices[i]) + 1;
-        const uint64_t uv = mesh.indices[i] / mesh.verticesPerSplat + 1;
+        const uint64_t splat = mesh.indices[i] / mesh.verticesPerSplat;
         w.text(" ");
         w.number(vertex); w.text("/");
-        w.number(uv);
+        w.number(splat + 1);
+        if (normals) {
+            w.text("/");
+            w.number(splat * 2 + 1 + mesh.triangleBackSide[i / 3]);
+        }
         if (i % 3 == 2) w.text("\n");
     }
 }
 
-//The .mtl for a textured .obj: a white diffuse colour multiplied by the colour texture.
+//The .mtl for a textured .obj: a white diffuse colour multiplied by the colour texture, plus the
+//same texture as emission. The splat colours already contain the captured lighting, so the
+//emission keeps them looking like the splat viewer in Blender, which imports map_Ke as an
+//emission colour. Importers without emission (Unity's) just use the diffuse texture.
 std::string ObjMaterial(const std::string& pngFile) {
     return "# Exported by Genesis Alpha Build\n"
            "newmtl splats\n"
            "Ka 0 0 0\n"
            "Kd 1 1 1\n"
            "Ks 0 0 0\n"
+           "Ke 1 1 1\n"
            "d 1\n"
            "illum 1\n"
-           "map_Kd " + pngFile + "\n";
+           "map_Kd " + pngFile + "\n"
+           "map_Ke " + pngFile + "\n";
 }
 
 void WriteStl(Writer& w, const Mesh& mesh) {
@@ -686,7 +799,17 @@ ExportResult ExportSplats(const std::vector<ExportSource>& sources, const std::f
         default: {
             ExportOptions meshOptions = options;
             if (!ExportFormatSupportsPoints(options.format)) meshOptions.geometry = ExportGeometry::Mesh;
-            const Mesh mesh = BuildMesh(splats, meshOptions);
+            const bool isMesh = meshOptions.geometry == ExportGeometry::Mesh && ExportFormatSupportsMesh(options.format);
+            std::vector<SplatVertex> selected;
+            if (isMesh &&(options.opacityAwareSize || options.dropLargestPercent > 0.0f)) {
+                selected = SelectMeshSplats(splats, meshOptions);
+                if (selected.empty()) {
+                    result.error = "There are no splats to export (all of them are too faint or too large).";
+                    return result;
+                }
+                result.splatCount = selected.size();
+            }
+            const Mesh mesh = BuildMesh(selected.empty() ? splats : selected, meshOptions);
             result.vertexCount = mesh.positions.size();
             result.triangleCount = mesh.indices.size() / 3;
             if (options.format == ExportFormat::PointCloudPly) WritePly(writer, mesh);

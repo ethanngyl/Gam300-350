@@ -23,7 +23,8 @@ Reads metadata from a Brush `.ply` **without downloading the whole file**. It fe
 Converts a Gaussian splat `.ply` into a **Wavefront `.obj` in the browser**. It is a port of the engine's OBJ export (`SplatExporter.cpp` `WriteObj`), so the web app and the desktop editor write the same file. See [engine/splat/SplatExporter](../../engine/splat/SplatExporter.md).
 
 ### `plyToObj.js`
-- **`OBJ_EXPORT_DEFAULTS`**: `{ geometry: 'mesh', highDetail: false, sigmaScale: 1.5, minAlpha: 0.1 }`, the engine Export dialog's defaults.
+- **`OBJ_EXPORT_DEFAULTS`**: `{ geometry: 'mesh', highDetail: true, sigmaScale: 1.5, opacityAwareSize: true, dropLargestPercent: 0.5, minAlpha: 0.1 }`, the engine Export dialog's defaults.
+- **`radiusFactor(alpha, opacityAware)`**: the engine's `RadiusFactor`, the multiplier on `sigmaScale` that shrinks faint splats (1 when opaque, 0 at or below `VISIBLE_ALPHA` = 0.05).
 - `SH_C0`, plus the `OCTAHEDRON` (6 vertices, 8 triangles) and `ICOSAHEDRON` (12 vertices, 20 triangles, golden ratio, normalised) unit shapes.
 - **`objExportEstimate(splatCount, options)`**: `{ vertices, triangles }` for the dialog's *"Up to N…"* line.
 - `PLY_TYPES`: byte size and `DataView` getter for every PLY scalar type.
@@ -31,10 +32,11 @@ Converts a Gaussian splat `.ply` into a **Wavefront `.obj` in the browser**. It 
 - `formatFloat(v)` (7 significant digits), `COLOR_TEXT` (`"0.000"`…`"1.000"` for each byte, precomputed), `colorByte(v)`.
 - **`convertPlyToObj(buffer, options, onProgress)`**:
   1. Rejects ASCII and unknown formats, and supports binary little- and big-endian. It skips any fixed-size elements before `vertex` (list-valued elements before it are not supported). It builds a property layout (offset and getter) and requires the 14 splat fields (`REQUIRED`), checking the file is not truncated.
-  2. **Pass 1, vertices:** for each splat, alpha is the sigmoid of `opacity`, and splats below `minAlpha` are skipped. Positions get **the same y-flip as the engine loader** (`y → −y`), so the `.obj` is y-up as in the viewport. Non-finite positions are skipped. Colour is `0.5 + C0·f_dc`. *Points:* one `v x y z r g b` line. *Mesh:* the quaternion is flipped the same way (`(w, −x, y, −z)`) and normalised, giving a rotation matrix; the radii are `exp(scale)·sigma`; every unit-shape vertex is rotated and offset.
-  3. With no splats kept, it throws *"no splats to export"*.
-  4. **Pass 2 (mesh only):** an `f a b c` line for each triangle of each kept splat, using 1-based indices.
-  5. Text builds up in strings of about **1 MB** (`parts`), ready for `new Blob(parts)`. Progress is weighted 75/25 between the two passes for meshes. Returns `{ parts, splatCount, vertexCount, triangleCount }`.
+  2. **Size pre-pass (mesh with `dropLargestPercent` > 0):** collects each kept splat's largest radius, `max(exp(scale))·radiusFactor(alpha)`, and sets `maxRadius` so that share of the biggest splats is left out (like the engine's `SelectMeshSplats`).
+  3. **Pass 1, vertices:** for each splat, alpha is the sigmoid of `opacity`, and splats below `minAlpha` are skipped. Positions get **the same y-flip as the engine loader** (`y → −y`), so the `.obj` is y-up as in the viewport. Non-finite positions are skipped. With either mesh filter on, splats with no radius or a radius above `maxRadius` are skipped too. Colour is `0.5 + C0·f_dc`. *Points:* one `v x y z r g b` line. *Mesh:* the quaternion is flipped the same way (`(w, −x, y, −z)`) and normalised, giving a rotation matrix; the radii are `exp(scale)·sigma·radiusFactor(alpha)`; every unit-shape vertex is rotated and offset. It also keeps each splat's thin axis (rotation column of its smallest scale). The colour texture gives each splat a 4×4 texel block (2×2 once the texture would pass 2048, `texelBlockSize`) with its UV at the block centre, and the `.mtl` uses it as both `map_Kd` and `map_Ke` (emission). Two `vn` lines per splat (thin axis and opposite) follow the `vt` lines, and faces are `f v/vt/vn`, each triangle using the normal of the side its centre is on, as in the engine.
+  4. With no splats kept, it throws *"no splats to export"*.
+  5. **Pass 2 (mesh only):** an `f a b c` line for each triangle of each kept splat, using 1-based indices.
+  6. Text builds up in strings of about **1 MB** (`parts`), ready for `new Blob(parts)`. Progress is weighted 75/25 between the two passes for meshes. Returns `{ parts, splatCount, vertexCount, triangleCount }`.
 
 ### `plyToObj.worker.js`
 In: `{ url, sizeHint, options }`. It calls `fetchWithProgress` and posts `{ type: 'progress', stage: 'download', fraction }`, then converts, posting `stage: 'convert'` at most every 1%. Finally it posts `{ type: 'done', blob (model/obj), splatCount, vertexCount, triangleCount }`. A `RangeError` (out of memory) becomes advice: raise the minimum opacity, use low detail, or export points.

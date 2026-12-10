@@ -523,6 +523,14 @@
             opacity: 0.5;
         }
 
+        .export-obj-fields input[type="checkbox"] {
+            justify-self: start;
+            width: 18px;
+            height: 18px;
+            padding: 0;
+            accent-color: var(--forma-blue);
+        }
+
 .export-obj-note {
     margin: 0;
     font-size: 0.8rem;

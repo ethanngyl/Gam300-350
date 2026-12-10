@@ -11,6 +11,7 @@ the output size estimate, and saving/restoring the last-used options.
 **************************************************************************/
 #include "ui/ExportDialog.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -28,6 +29,8 @@ namespace {
     const QString kDetailKey = QStringLiteral("export/highDetail");
     const QString kSigmaKey = QStringLiteral("export/sigma");
     const QString kMinAlphaKey = QStringLiteral("export/minAlpha");
+    const QString kOpacitySizeKey = QStringLiteral("export/opacitySize");
+    const QString kDropLargestKey = QStringLiteral("export/dropLargest");
 
     constexpr ExportFormat kFormats[] = {
         ExportFormat::Glb, ExportFormat::Obj, ExportFormat::PointCloudPly,
@@ -108,6 +111,21 @@ ExportDialog::ExportDialog(const QString& selectedName, std::size_t selectedSpla
                         "Larger values close gaps but make the surface look blobby.");
     form->addRow("Splat size", m_sigma);
 
+    m_opacitySize = new QCheckBox("Shrink faint splats", this);
+    m_opacitySize->setToolTip("Size each ellipsoid to how far its splat is actually visible at its opacity. "
+                              "Faint splats shrink instead of becoming solid blobs, so the mesh looks "
+                              "much sharper. Fully opaque splats keep the splat size above.");
+    form->addRow(QString(), m_opacitySize);
+
+    m_dropLargest = new QDoubleSpinBox(this);
+    m_dropLargest->setRange(0.0, 20.0);
+    m_dropLargest->setSingleStep(0.5);
+    m_dropLargest->setDecimals(1);
+    m_dropLargest->setSuffix(" %");
+    m_dropLargest->setToolTip("Leave out this share of the biggest splats (0 = keep all). They are mostly "
+                              "background haze and floaters that cover the model in large blobs.");
+    form->addRow("Drop largest", m_dropLargest);
+
     m_minAlpha = new QDoubleSpinBox(this);
     m_minAlpha->setRange(0.0, 0.99);
     m_minAlpha->setSingleStep(0.05);
@@ -133,14 +151,18 @@ ExportDialog::ExportDialog(const QString& selectedName, std::size_t selectedSpla
     m_format->setCurrentIndex(formatIndex >= 0 ? formatIndex : 0);
     const int geometryIndex = m_geometry->findData(settings.value(kGeometryKey, static_cast<int>(ExportGeometry::Mesh)).toInt());
     m_geometry->setCurrentIndex(geometryIndex >= 0 ? geometryIndex : 0);
-    m_detail->setCurrentIndex(settings.value(kDetailKey, false).toBool() ? 1 : 0);
+    m_detail->setCurrentIndex(settings.value(kDetailKey, true).toBool() ? 1 : 0);
     m_sigma->setValue(settings.value(kSigmaKey, 1.5).toDouble());
+    m_opacitySize->setChecked(settings.value(kOpacitySizeKey, true).toBool());
+    m_dropLargest->setValue(settings.value(kDropLargestKey, 0.5).toDouble());
     m_minAlpha->setValue(settings.value(kMinAlphaKey, 0.1).toDouble());
 
     for (QComboBox* combo : { m_source, m_format, m_geometry, m_detail }) {
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { updateControls(); });
     }
     connect(m_minAlpha, &QDoubleSpinBox::valueChanged, this, [this] { updateControls(); });
+    connect(m_opacitySize, &QCheckBox::toggled, this, [this] { updateControls(); });
+    connect(m_dropLargest, &QDoubleSpinBox::valueChanged, this, [this] { updateControls(); });
     updateControls();
 }
 
@@ -152,6 +174,8 @@ ExportOptions ExportDialog::options() const {
     if (!ExportFormatSupportsPoints(options.format)) options.geometry = ExportGeometry::Mesh;
     options.highDetailMesh = m_detail->currentIndex() == 1;
     options.sigmaScale = static_cast<float>(m_sigma->value());
+    options.opacityAwareSize = m_opacitySize->isChecked();
+    options.dropLargestPercent = static_cast<float>(m_dropLargest->value());
     options.minAlpha = static_cast<float>(m_minAlpha->value());
     return options;
 }
@@ -167,6 +191,8 @@ void ExportDialog::accept() {
     settings.setValue(kDetailKey, m_detail->currentIndex() == 1);
     settings.setValue(kSigmaKey, m_sigma->value());
     settings.setValue(kMinAlphaKey, m_minAlpha->value());
+    settings.setValue(kOpacitySizeKey, m_opacitySize->isChecked());
+    settings.setValue(kDropLargestKey, m_dropLargest->value());
     QDialog::accept();
 }
 
@@ -180,8 +206,10 @@ void ExportDialog::updateControls() {
     m_geometry->setEnabled(ExportFormatSupportsPoints(opts.format) && ExportFormatSupportsMesh(opts.format));
     m_detail->setEnabled(mesh);
     m_sigma->setEnabled(mesh);
+    m_opacitySize->setEnabled(mesh);
+    m_dropLargest->setEnabled(mesh);
 
-    // Upper bound: the minimum opacity removes an unknown share of splats.
+    // Upper bound: the filters remove an unknown share of splats.
     const std::size_t splats = wholeScene() ? m_sceneSplats : m_selectedSplats;
     const QLocale locale;
     QString estimate;
@@ -193,8 +221,8 @@ void ExportDialog::updateControls() {
         estimate = QString("Up to %1 %2").arg(locale.toString(static_cast<qulonglong>(splats)),
                                               splatFormat ? "splats" : "points");
     }
-    if (opts.minAlpha > 0.0f) {
-        estimate += " (fewer after the opacity filter)";
+    if (opts.minAlpha > 0.0f || (mesh && (opts.opacityAwareSize || opts.dropLargestPercent > 0.0f))) {
+        estimate += " (fewer after the filters)";
     }
     m_estimate->setText(estimate + ".");
 }

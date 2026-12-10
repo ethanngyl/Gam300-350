@@ -42,6 +42,10 @@ struct ExportOptions {
     bool highDetailMesh = false; //Mesh ellipsoids: false = octahedron (8 tris), true = icosahedron (20 tris)
     float sigmaScale = 1.5f;     //Mesh ellipsoid radius, in standard deviations of the Gaussian
     float minAlpha = 0.0f;       //Skip splats fainter than this (0 = keep all)
+    //Mesh only: size each ellipsoid to where its splat is still visible at its opacity, so faint
+    //splats shrink (or vanish) instead of becoming solid blobs. Fully opaque splats keep sigmaScale.
+    bool opacityAwareSize = false;
+    float dropLargestPercent = 0.0f; //Mesh only: leave out this share of the biggest splats (0 = off)
 };
 
 //One model's splats (in model space) plus the transform that places it in the scene
@@ -61,7 +65,7 @@ struct ExportResult {
 
 //Writes every source into one file at path. Transforms are baked in, so the export
 //matches what the viewport shows. Safe to call from a worker thread.
-//Mesh exports to .obj and .glb carry their colours in a texture (one texel per splat,
+//Mesh exports to .obj and .glb carry their colours in a texture (a 2x2 texel block per splat,
 //UVs on every vertex) because Unity ignores vertex colours and Blender doesn't show them
 //without a custom material. A .glb embeds the PNG; an .obj gets "<name>.mtl" and
 //"<name>.png" beside it (spaces and other unsafe characters in <name> become '_').

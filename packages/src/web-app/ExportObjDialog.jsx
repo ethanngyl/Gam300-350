@@ -8,8 +8,8 @@
 \brief
 "Export .obj" dialog on the model page. Same options as the engine's Export
 dialog (ExportDialog.cpp) for Wavefront OBJ: geometry (points or one
-ellipsoid per splat), mesh detail, splat size in standard deviations and
-minimum opacity, with the same "Up to N vertices" estimate. The last-used
+ellipsoid per splat), mesh detail, splat size in standard deviations,
+shrinking faint splats, dropping the largest splats and minimum opacity, with the same "Up to N vertices" estimate. The last-used
 options are remembered per browser. Exporting runs plyToObj.worker.js (so
 the page stays responsive), shows its progress, then downloads the .obj, or
 for meshes a .zip of the .obj with its .mtl and colour texture.
@@ -111,6 +111,8 @@ function ExportObjDialog({ plyUrl, fileName, splatCount, sizeBytes, onClose }) {
             geometry: options.geometry === 'points' ? 'points' : 'mesh',
             highDetail: Boolean(options.highDetail),
             sigmaScale: clamp(options.sigmaScale, 0.25, 4, OBJ_EXPORT_DEFAULTS.sigmaScale),
+            opacityAwareSize: Boolean(options.opacityAwareSize),
+            dropLargestPercent: clamp(options.dropLargestPercent, 0, 20, OBJ_EXPORT_DEFAULTS.dropLargestPercent),
             minAlpha: clamp(options.minAlpha, 0, 0.99, OBJ_EXPORT_DEFAULTS.minAlpha),
         };
         setOptions(cleanOptions);
@@ -174,7 +176,8 @@ function ExportObjDialog({ plyUrl, fileName, splatCount, sizeBytes, onClose }) {
         estimate = isMesh
             ? `Up to ${vertices.toLocaleString()} vertices and ${triangles.toLocaleString()} triangles`
             : `Up to ${vertices.toLocaleString()} points`;
-        if (Number(options.minAlpha) > 0) estimate += ' (fewer after the opacity filter)';
+        const meshFilters = isMesh && (options.opacityAwareSize || Number(options.dropLargestPercent) > 0);
+        if (Number(options.minAlpha) > 0 || meshFilters) estimate += ' (fewer after the filters)';
         estimate += '.';
     }
 
@@ -234,6 +237,27 @@ function ExportObjDialog({ plyUrl, fileName, splatCount, sizeBytes, onClose }) {
                             value={options.sigmaScale}
                             disabled={!isMesh}
                             onChange={(e) => update({ sigmaScale: e.target.value })}
+                        />
+                    </label>
+                    <label title="Size each ellipsoid to how far its splat is actually visible at its opacity. Faint splats shrink instead of becoming solid blobs, so the mesh looks much sharper. Fully opaque splats keep the splat size above.">
+                        <span>Shrink faint splats</span>
+                        <input
+                            type="checkbox"
+                            checked={Boolean(options.opacityAwareSize)}
+                            disabled={!isMesh}
+                            onChange={(e) => update({ opacityAwareSize: e.target.checked })}
+                        />
+                    </label>
+                    <label title="Leave out this share of the biggest splats (0 = keep all). They are mostly background haze and floaters that cover the model in large blobs.">
+                        <span>Drop largest (%)</span>
+                        <input
+                            type="number"
+                            min="0"
+                            max="20"
+                            step="0.5"
+                            value={options.dropLargestPercent}
+                            disabled={!isMesh}
+                            onChange={(e) => update({ dropLargestPercent: e.target.value })}
                         />
                     </label>
                     <label title="Skip splats more transparent than this. Faint splats are mostly haze and make mesh exports much larger.">
