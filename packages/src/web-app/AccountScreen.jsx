@@ -62,6 +62,9 @@ import Icon from './Icons.jsx';
 import { jobDisplayName } from './mediaApi.js';
 import { listScenes } from './SceneStorage.js';
 import { CURRENT_PLAN_ID, PLANS } from './plans.js';
+import planFreeIcon from './plan-icons/plan-free.svg';
+import planProIcon from './plan-icons/plan-pro.svg';
+import planMaxIcon from './plan-icons/plan-max.svg';
 import {
     SOUND_CATEGORY_IDS,
     playSound,
@@ -76,6 +79,12 @@ import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 import ActionDialog from './ActionDialog.jsx';
 import { useMobileView } from './useMobileView.js';
 import './AccountScreen.css';
+
+// Plan icons (GL, 29-12-2026), flat 2D: pen and paper for Free (hobbyists),
+// nippers cutting a part off a model kit runner for Pro (small businesses,
+// power users), a carving tool at work on a stone figure for Max (studios,
+// enterprise). Decorative: the plan name sits beside them.
+const PLAN_ICONS = { free: planFreeIcon, pro: planProIcon, max: planMaxIcon };
 
 const ONE_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -674,6 +683,7 @@ function AccountScreen({ user, isModal = false, initialSection = 'account', onCl
                         return (
                             <div key={plan.id} className={cardClassName}>
                                 {plan.isFeatured && <span className="acct-plan-flag">Most popular</span>}
+                                {PLAN_ICONS[plan.id] && <img className="acct-plan-icon" src={PLAN_ICONS[plan.id]} alt="" />}
                                 <div className="acct-plan-head">
                                     <h2 className="acct-plan-name">{plan.name}</h2>
                                     {isCurrent && <span className="acct-plan-current">Current plan</span>}
@@ -1242,6 +1252,7 @@ function AccountScreen({ user, isModal = false, initialSection = 'account', onCl
                     const isCurrent = plan.id === CURRENT_PLAN_ID;
                     return (
                         <div key={plan.id} className="acct-phone-plan">
+                            {PLAN_ICONS[plan.id] && <img className="acct-plan-icon is-small" src={PLAN_ICONS[plan.id]} alt="" />}
                             <div className="acct-phone-plan-text">
                                 <div className="acct-phone-plan-name">
                                     <strong>{plan.name}</strong>
