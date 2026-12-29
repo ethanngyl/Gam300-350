@@ -21,12 +21,12 @@ Top to bottom:
 - Models: a gallery of models built in Genesis;
 - Plans (plans.js), with a Monthly / Annual switch;
 - the closing call to action, and the footer.
-"Log in" and "Get started" both open the login screen, which links to
-create-account. The pictures are our own (landing/): screenshots of the
+"Log in" opens the login screen; "Get started", "Get started free" and the
+plan buttons open it on create-account. The pictures are our own (landing/): screenshots of the
 real app, renders of the cat statue and fox sample models (engine/assets/
 samples), five of the fox photos from "Sample Image Set", and the cat
 statue's points. The page stays black in both themes.
-- LandingScreen({ onLogIn })
+- LandingScreen({ onLogIn, onGetStarted })
 React component.
 **************************************************************************/
 
@@ -93,14 +93,17 @@ function Thumbnails() {
     );
 }
 
-function LandingScreen({ onLogIn }) {
+function LandingScreen({ onLogIn, onGetStarted }) {
     const [billing, setBilling] = useState('monthly');
     const heroActionsRef = useRef(null);
 
-    // "Get started" opens the login screen too; it links to create-account
-    // for new visitors.
     function logIn() {
         onLogIn();
+    }
+
+    // "Get started" and the plan buttons: straight to create-account.
+    function getStarted() {
+        onGetStarted();
     }
 
     const logo = (
@@ -122,7 +125,7 @@ function LandingScreen({ onLogIn }) {
                     ))}
                 </nav>
                 <button type="button" className="landing-button is-ghost is-small" onClick={logIn}>Log in</button>
-                <button type="button" className="landing-button is-pink is-small" onClick={logIn}>Get started</button>
+                <button type="button" className="landing-button is-pink is-small" onClick={getStarted}>Get started</button>
             </header>
 
             <main>
@@ -138,7 +141,7 @@ function LandingScreen({ onLogIn }) {
                         rebuilt in Genesis. Drag it round.
                     </p>
                     <div className="landing-hero-actions" ref={heroActionsRef}>
-                        <button type="button" className="landing-button is-pink is-large" onClick={logIn}>
+                        <button type="button" className="landing-button is-pink is-large" onClick={getStarted}>
                             Get started free
                         </button>
                         <span className="landing-free-note">Free plan, no card needed.</span>
@@ -287,7 +290,7 @@ function LandingScreen({ onLogIn }) {
                                             <button
                                                 type="button"
                                                 className={`landing-button ${plan.isFeatured ? 'is-pink' : 'is-ghost'}`}
-                                                onClick={logIn}
+                                                onClick={getStarted}
                                             >
                                                 {plan.id === 'free' ? 'Start free' : `Choose ${shortName}`}
                                             </button>
@@ -301,7 +304,7 @@ function LandingScreen({ onLogIn }) {
 
                 <section className="landing-cta">
                     <h2>Pick an object<br />on your desk.</h2>
-                    <button type="button" className="landing-button is-pink is-large" onClick={logIn}>
+                    <button type="button" className="landing-button is-pink is-large" onClick={getStarted}>
                         Get started free
                     </button>
                 </section>

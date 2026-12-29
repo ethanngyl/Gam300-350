@@ -714,7 +714,7 @@ function App() {
 
     if (!currentUser) {
         if (authPage === 'landing') {
-            return <LandingScreen onLogIn={() => showAuthPage('login')} />;
+            return <LandingScreen onLogIn={() => showAuthPage('login')} onGetStarted={() => showAuthPage('signup')} />;
         }
         return (
             <LoginScreen

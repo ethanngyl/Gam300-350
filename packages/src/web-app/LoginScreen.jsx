@@ -14,8 +14,15 @@ matching "Confirm password"), then posts it to the backend: /auth/signup creates
 in the SQLite database (password stored only as a hash), /auth/login checks
 the password. On success the user object the server returns is handed to
 the parent, which keeps it as this browser's session.
-Layout (Genesis Figma): a hero panel on the left (hidden on narrow
-screens) and the form on the right. The GENESIS logo goes back to the
+Form problems show under the field they belong to, all at once, and each
+clears as soon as that field is edited.
+Email verification: when /auth/signup answers { verificationRequired: true }
+the card switches to "Check your email", six boxes for the 6-character
+code (letters and numbers) the server emailed; /auth/verify-email checks it
+and returns the user, /auth/resend-verification sends a new one. Until the
+backend sends verificationRequired, sign-up signs in straight away as before.
+Layout: one centred card on a black-to-magenta gradient (LoginScreen.css,
+"Centred layout"); the older left hero panel is still in the markup but hidden. The GENESIS logo goes back to the
 landing page. "Continue with Google" sends the browser to /auth/google once
 the backend supports it (GOOGLE_SIGN_IN_READY); until then it says so.
 "Forgot password?" switches the card to two more steps: the email
@@ -23,7 +30,7 @@ the backend supports it (GOOGLE_SIGN_IN_READY); until then it says so.
 password (/auth/reset-password), after which the card goes back to Sign in.
 **************************************************************************/
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import genesisLogo from './GenesisLogo.svg';
 import Icon from './Icons.jsx';
 import { PASSWORD_RULES, passwordProblem } from './PasswordRules.js';
@@ -40,6 +47,10 @@ const GOOGLE_SIGN_IN_URL = '/api/v1/auth/google';
 // "Forgot password?": ask for an emailed code, then use it with a new password.
 const FORGOT_PASSWORD_URL = '/api/v1/auth/forgot-password';
 const RESET_PASSWORD_URL = '/api/v1/auth/reset-password';
+// Email verification after sign-up (see the header).
+const VERIFY_EMAIL_URL = '/api/v1/auth/verify-email';
+const RESEND_VERIFICATION_URL = '/api/v1/auth/resend-verification';
+const VERIFY_CODE_LENGTH = 6;
 // The server allows one code request per email per minute.
 const RESEND_AFTER_MS = 60 * 1000;
 
@@ -77,6 +88,110 @@ function PasswordChecklist({ password }) {
     );
 }
 
+// The problems with the sign-in / sign-up fields, keyed by field (name, email,
+// password, confirm); empty when the form can be sent.
+function formProblems({ isSignUp, displayName, email, password, passwordAgain }) {
+    const problems = {};
+    if (isSignUp && !displayName.trim()) problems.name = 'Enter your name.';
+    if (!email.trim()) problems.email = 'Enter your email address.';
+    else if (!/^\S+@\S+\.\S+$/.test(email.trim())) problems.email = 'Enter a valid email address, like name@example.com.';
+    if (isSignUp) {
+        if (!password) problems.password = 'Create a password.';
+        else if (passwordProblem(password)) problems.password = 'Your password needs to meet all three rules.';
+        if (!passwordAgain) problems.confirm = 'Type your password again.';
+        else if (password !== passwordAgain) problems.confirm = 'Passwords don\'t match.';
+    } else if (!password) {
+        problems.password = 'Enter your password.';
+    }
+    return problems;
+}
+
+// A field's problem, under the field (linked to its input by aria-describedby).
+function FieldError({ field, message }) {
+    if (!message) return null;
+    return <span className="auth-field-hint" id={`auth-error-${field}`}>{message}</span>;
+}
+
+// Six boxes for the emailed code: letters and numbers, shown in capitals.
+// Typing moves to the next box, Backspace on an empty box goes back, and
+// pasting the whole code fills every box.
+function CodeBoxes({ value, onChange, disabled, hasError }) {
+    const boxes = useRef([]);
+    const characters = Array.from({ length: VERIFY_CODE_LENGTH }, (_, index) => value[index] ?? '');
+
+    // The card opens ready to type (or paste) the code.
+    useEffect(() => {
+        boxes.current[0]?.focus();
+    }, []);
+
+    function focusBox(index) {
+        boxes.current[Math.max(0, Math.min(VERIFY_CODE_LENGTH - 1, index))]?.focus();
+    }
+
+    // Writes typed or pasted text into the boxes from `index` on.
+    function fillFrom(index, text) {
+        const typed = text.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!typed) return;
+        const next = characters.slice();
+        typed.split('').slice(0, VERIFY_CODE_LENGTH - index).forEach((character, offset) => {
+            next[index + offset] = character;
+        });
+        onChange(next.join(''));
+        focusBox(index + typed.length);
+    }
+
+    function clearBox(index) {
+        const next = characters.slice();
+        next[index] = '';
+        onChange(next.join(''));
+    }
+
+    function handleKeyDown(event, index) {
+        if (event.key === 'Backspace' && !characters[index] && index > 0) {
+            event.preventDefault();
+            clearBox(index - 1);
+            focusBox(index - 1);
+        } else if (event.key === 'ArrowLeft') {
+            event.preventDefault();
+            focusBox(index - 1);
+        } else if (event.key === 'ArrowRight') {
+            event.preventDefault();
+            focusBox(index + 1);
+        }
+    }
+
+    return (
+        <div className={hasError ? 'auth-code is-invalid' : 'auth-code'} role="group" aria-label={`${VERIFY_CODE_LENGTH}-character code`}>
+            {characters.map((character, index) => (
+                <input
+                    key={`box-${index}`}
+                    ref={(element) => { boxes.current[index] = element; }}
+                    type="text"
+                    autoCapitalize="characters"
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                    spellCheck={false}
+                    value={character}
+                    disabled={disabled}
+                    aria-label={`Character ${index + 1} of ${VERIFY_CODE_LENGTH}`}
+                    aria-invalid={hasError || undefined}
+                    onChange={(event) => {
+                        const text = event.target.value;
+                        if (!text) clearBox(index);
+                        // A filled box gets the new character typed after the old one.
+                        else fillFrom(index, character && text.length > 1 ? text.slice(1) : text);
+                    }}
+                    onPaste={(event) => {
+                        event.preventDefault();
+                        fillFrom(index, event.clipboardData.getData('text'));
+                    }}
+                    onKeyDown={(event) => handleKeyDown(event, index)}
+                    onFocus={(event) => event.target.select()}
+                />
+            ))}
+        </div>
+    );
+}
+
 // "Passwords don't match" under a confirm field, once something has been typed in it.
 function MismatchHint({ password, confirmation }) {
     if (!confirmation || confirmation === password) return null;
@@ -111,28 +226,57 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [canResend, setCanResend] = useState(false);
+    // Problems with the fields, shown under each one (see formProblems).
+    const [fieldErrors, setFieldErrors] = useState({});
+    // Email verification: the code typed so far.
+    const [verifyCode, setVerifyCode] = useState('');
 
     const isSignUp = mode === 'signup';
     const isForgot = mode === 'forgot';
     const isReset = mode === 'reset';
     const isPasswordReset = isForgot || isReset;
+    const isVerify = mode === 'verify';
 
     // "Resend code" becomes available a minute after a code was sent.
     useEffect(() => {
-        if (!isReset || canResend) return undefined;
+        if (!(isReset || isVerify) || canResend) return undefined;
         const timer = setTimeout(() => setCanResend(true), RESEND_AFTER_MS);
         return () => clearTimeout(timer);
-    }, [isReset, canResend]);
+    }, [isReset, isVerify, canResend]);
+
+    // Changes one field and clears its problem (and the form's error).
+    function editField(field, setter) {
+        return (event) => {
+            setter(event.target.value);
+            if (fieldErrors[field]) setFieldErrors((errors) => ({ ...errors, [field]: undefined }));
+            if (errorMessage) setErrorMessage(null);
+        };
+    }
+
+    // Props that tie an input to its problem for screen readers.
+    function invalidProps(field) {
+        return {
+            id: `auth-input-${field}`,
+            ...(fieldErrors[field] ? { 'aria-invalid': true, 'aria-describedby': `auth-error-${field}` } : {}),
+        };
+    }
+
+    // The input box's class, red when its field has a problem.
+    function inputClass(field) {
+        return fieldErrors[field] ? 'auth-input is-invalid' : 'auth-input';
+    }
 
     function switchMode() {
         setMode(isSignUp ? 'signin' : 'signup');
         setErrorMessage(null);
         setNotice(null);
         setPasswordAgain('');
+        setFieldErrors({});
     }
 
     function backToSignIn() {
         setMode('signin');
+        setFieldErrors({});
         setErrorMessage(null);
         setNotice(null);
         setResetCode('');
@@ -224,6 +368,58 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
         }
     }
 
+    // Email verification: checks the code; the server answers with the user.
+    async function submitVerifyCode() {
+        if (verifyCode.length !== VERIFY_CODE_LENGTH) {
+            setErrorMessage(`Enter all ${VERIFY_CODE_LENGTH} characters from the email.`);
+            return;
+        }
+        setErrorMessage(null);
+        setNotice(null);
+        setIsSubmitting(true);
+        try {
+            const { ok, data } = await postJson(VERIFY_EMAIL_URL, { email: email.trim(), code: verifyCode });
+            if (!ok) {
+                setErrorMessage(data.error || 'That code didn\'t work. Check the email and try again.');
+                return;
+            }
+            onLogin(data);
+        } catch {
+            setErrorMessage('Could not reach the server. Is the backend running?');
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    // "Resend code" on the verification card.
+    async function resendVerifyCode() {
+        setErrorMessage(null);
+        setIsSubmitting(true);
+        try {
+            const { ok, data } = await postJson(RESEND_VERIFICATION_URL, { email: email.trim() });
+            if (!ok) {
+                setErrorMessage(data.error || 'Something went wrong. Please try again.');
+                return;
+            }
+            setNotice(`We sent a new code to ${email.trim()}.`);
+            setVerifyCode('');
+            setCanResend(false);
+        } catch {
+            setErrorMessage('Could not reach the server. Is the backend running?');
+        } finally {
+            setIsSubmitting(false);
+        }
+    }
+
+    // "Use a different email": back to the sign-up form, details kept.
+    function backToSignUp() {
+        setMode('signup');
+        setErrorMessage(null);
+        setNotice(null);
+        setVerifyCode('');
+    }
+
+
     async function handleSubmit(event) {
         event.preventDefault();
         if (isForgot || isReset) {
@@ -231,30 +427,21 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
             else await submitNewPassword();
             return;
         }
-        const trimmedEmail = email.trim();
+        if (isVerify) {
+            await submitVerifyCode();
+            return;
+        }
 
-        if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
-            setErrorMessage('Enter a valid email address.');
-            return;
-        }
-        if (isSignUp && !displayName.trim()) {
-            setErrorMessage('Enter your name.');
-            return;
-        }
-        if (isSignUp) {
-            // New accounts must meet every rule; signing in only needs a password,
-            // so accounts made before the rules existed can still log in.
-            const weakness = passwordProblem(password);
-            if (weakness) {
-                setErrorMessage(weakness);
-                return;
-            }
-            if (password !== passwordAgain) {
-                setErrorMessage('The two passwords don\'t match.');
-                return;
-            }
-        } else if (!password) {
-            setErrorMessage('Enter your password.');
+        const trimmedEmail = email.trim();
+        // Every problem at once, each under its field. New accounts must meet
+        // every password rule; signing in only needs a password, so accounts
+        // made before the rules existed can still log in.
+        const problems = formProblems({ isSignUp, displayName, email, password, passwordAgain });
+        setFieldErrors(problems);
+        if (Object.keys(problems).length > 0) {
+            setErrorMessage(null);
+            const firstField = ['name', 'email', 'password', 'confirm'].find((field) => problems[field]);
+            document.getElementById(`auth-input-${firstField}`)?.focus();
             return;
         }
 
@@ -278,6 +465,13 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
 
             if (!res.ok) {
                 setErrorMessage(data.error || 'Something went wrong. Please try again.');
+                return;
+            }
+            // The server emailed a code first: ask for it before signing in.
+            if (isSignUp && data.verificationRequired) {
+                setMode('verify');
+                setVerifyCode('');
+                setCanResend(false);
                 return;
             }
             onLogin(data);
@@ -319,7 +513,7 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
             </aside>
 
             <main className="auth-panel">
-                <form className={mode === 'signin' ? 'auth-card is-login' : 'auth-card'} onSubmit={handleSubmit} noValidate>
+                <form className={`auth-card${mode === 'signin' ? ' is-login' : ''}${isSignUp ? ' is-signup' : ''}`} onSubmit={handleSubmit} noValidate>
                     <div className="auth-card-logo">{logo}</div>
                     {/* Phones: the hero is hidden, so logging in opens with its line instead. */}
                     {mode === 'signin' && (
@@ -332,11 +526,28 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
                         {isSignUp ? 'Get started' : isPasswordReset ? 'Forgot password' : 'Welcome back'}
                     </p>
                     <h1>
-                        {isSignUp ? 'Create your Genesis account'
+                        {isVerify ? 'Check your email'
+                            : isSignUp ? 'Create your Genesis account'
                             : isForgot ? 'Reset your password'
                                 : isReset ? 'Enter your code'
                                     : 'Log in to Genesis'}
                     </h1>
+                    {isVerify && (
+                        <>
+                            <p className="auth-note">
+                                Enter the {VERIFY_CODE_LENGTH}-character code we sent to <strong>{email.trim()}</strong>.
+                            </p>
+                            <CodeBoxes
+                                value={verifyCode}
+                                onChange={(code) => {
+                                    setVerifyCode(code);
+                                    if (errorMessage) setErrorMessage(null);
+                                }}
+                                disabled={isSubmitting}
+                                hasError={Boolean(errorMessage)}
+                            />
+                        </>
+                    )}
                     {isForgot && (
                         <p className="auth-note">
                             Enter your account&apos;s email and we&apos;ll send you a 6-digit code to set a new password.
@@ -346,32 +557,38 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
                     {isSignUp && (
                         <label className="auth-field">
                             <span className="auth-field-label">Name</span>
-                            <span className="auth-input">
+                            <span className={inputClass('name')}>
                                 <Icon name="user" size={16} />
                                 <input
+                                    {...invalidProps('name')}
                                     type="text"
                                     value={displayName}
-                                    onChange={(event) => setDisplayName(event.target.value)}
+                                    onChange={editField('name', setDisplayName)}
                                     autoComplete="name"
                                     placeholder="Your name"
                                 />
                             </span>
+                            <FieldError field="name" message={fieldErrors.name} />
                         </label>
                     )}
 
-                    <label className="auth-field">
-                        <span className="auth-field-label">Email address</span>
-                        <span className="auth-input">
-                            <Icon name="mail" size={16} />
-                            <input
-                                type="email"
-                                value={email}
-                                onChange={(event) => setEmail(event.target.value)}
-                                autoComplete="email"
-                                placeholder="name@example.com"
-                            />
-                        </span>
-                    </label>
+                    {!isVerify && (
+                        <label className="auth-field">
+                            <span className="auth-field-label">Email address</span>
+                            <span className={inputClass('email')}>
+                                <Icon name="mail" size={16} />
+                                <input
+                                    {...invalidProps('email')}
+                                    type="email"
+                                    value={email}
+                                    onChange={editField('email', setEmail)}
+                                    autoComplete="email"
+                                    placeholder="name@example.com"
+                                />
+                            </span>
+                            <FieldError field="email" message={fieldErrors.email} />
+                        </label>
+                    )}
 
                     {isReset && (
                         <>
@@ -421,36 +638,43 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
                         </>
                     )}
 
-                    {!isPasswordReset && (
+                    {!isPasswordReset && !isVerify && (
                         <>
                             <label className="auth-field">
                                 <span className="auth-field-label">Password</span>
-                                <span className="auth-input">
+                                <span className={inputClass('password')}>
                                     <Icon name="lock" size={16} />
                                     <input
+                                        {...invalidProps('password')}
                                         type="password"
                                         value={password}
-                                        onChange={(event) => setPassword(event.target.value)}
+                                        onChange={editField('password', setPassword)}
                                         autoComplete={isSignUp ? 'new-password' : 'current-password'}
                                         placeholder={isSignUp ? 'Create a password' : 'Enter your password'}
                                     />
                                 </span>
+                                <FieldError field="password" message={fieldErrors.password} />
                             </label>
-                            {isSignUp && <PasswordChecklist password={password} />}
+                            {/* The rules appear once a password is being typed (or is wrong), so the
+                                empty form stays short. */}
+                            {isSignUp && (password || fieldErrors.password) && <PasswordChecklist password={password} />}
                             {isSignUp && (
                                 <label className="auth-field">
                                     <span className="auth-field-label">Confirm password</span>
-                                    <span className="auth-input">
+                                    <span className={inputClass('confirm')}>
                                         <Icon name="lock" size={16} />
                                         <input
+                                            {...invalidProps('confirm')}
                                             type="password"
                                             value={passwordAgain}
-                                            onChange={(event) => setPasswordAgain(event.target.value)}
+                                            onChange={editField('confirm', setPasswordAgain)}
                                             autoComplete="new-password"
                                             placeholder="Type it again"
                                         />
                                     </span>
-                                    <MismatchHint password={password} confirmation={passwordAgain} />
+                                    {fieldErrors.confirm
+                                        ? <FieldError field="confirm" message={fieldErrors.confirm} />
+                                        : <MismatchHint password={password} confirmation={passwordAgain} />}
                                 </label>
                             )}
                             {!isSignUp && (
@@ -477,6 +701,7 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
 
                     <button type="submit" className="forma-btn forma-btn-primary auth-submit" disabled={isSubmitting}>
                         {isSubmitting ? 'Please wait\u2026'
+                            : isVerify ? 'Verify email'
                             : isSignUp ? 'Create account'
                                 : isForgot ? 'Send code'
                                     : isReset ? 'Change password'
@@ -502,7 +727,24 @@ function LoginScreen({ initialMode = 'signin', onLogin, onBackToLanding }) {
                         </div>
                     )}
 
-                    {!isPasswordReset && (
+                    {isVerify && (
+                        <div className="auth-reset-links">
+                            <button
+                                type="button"
+                                className="auth-link"
+                                onClick={() => { resendVerifyCode(); }}
+                                disabled={!canResend || isSubmitting}
+                                title={canResend ? 'Email a new code' : 'You can ask for a new code a minute after the last one'}
+                            >
+                                Resend code
+                            </button>
+                            <button type="button" className="auth-link" onClick={backToSignUp}>
+                                Use a different email
+                            </button>
+                        </div>
+                    )}
+
+                    {!isPasswordReset && !isVerify && (
                         <>
                             <div className="auth-divider"><span>or continue with</span></div>
 

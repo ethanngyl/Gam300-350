@@ -516,3 +516,78 @@
             transform: none;
         }
 }
+
+/* ---------- Field problems and the verification code ---------- */
+
+:root .auth-page .auth-input.is-invalid {
+    border-color: var(--forma-red);
+}
+
+:root .auth-page .auth-field-hint {
+    line-height: 1.4;
+}
+
+/* Six boxes for the emailed code. */
+:root .auth-page .auth-code {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+    :root .auth-page .auth-code input {
+        width: 100%;
+        min-width: 0;
+        height: 56px;
+        padding: 0;
+        border: 1px solid var(--forma-border-strong);
+        border-radius: 10px;
+        background: var(--forma-panel);
+        color: #ffffff;
+        font: 500 1.4rem 'IBM Plex Mono', var(--forma-font-mono);
+        text-align: center;
+        text-transform: uppercase;
+        caret-color: var(--auth-pink);
+        outline: none;
+        transition: border-color 0.15s ease;
+    }
+
+        :root .auth-page .auth-code input:focus {
+            border-color: var(--auth-pink);
+        }
+
+    :root .auth-page .auth-code.is-invalid input {
+        border-color: var(--forma-red);
+    }
+
+:root .auth-page .auth-note strong {
+    color: #ffffff;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* Sign-up has the most fields: tighter spacing so the whole card fits a
+   900px-tall window. */
+:root .auth-page .auth-card.is-signup {
+    padding-top: 28px;
+    padding-bottom: 24px;
+}
+
+    :root .auth-page .auth-card.is-signup .auth-card-logo {
+        margin-bottom: 16px;
+    }
+
+    :root .auth-page .auth-card.is-signup h1 {
+        margin-bottom: 20px;
+    }
+
+    :root .auth-page .auth-card.is-signup .auth-field {
+        margin-bottom: 14px;
+    }
+
+@media (min-width: 561px) and (max-height: 960px) {
+    :root .auth-page:has(.auth-card.is-signup) {
+        padding-top: 32px;
+        padding-bottom: 32px;
+    }
+}
