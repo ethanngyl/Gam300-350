@@ -6,7 +6,8 @@
    stays in the app's font (Raleway). The page stays black in both themes.
    ============================================================ */
 
-.landing-page {
+.landing-page,
+:root .landing-page {
     --landing-pink: #e0479e;
     --landing-pink-hover: #ea5fae;
     --landing-black: #000000;
@@ -19,7 +20,11 @@
     --landing-line: rgba(255, 255, 255, 0.08);
     --landing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
     min-height: 100vh;
-    background: var(--landing-black);
+    /* Black to magenta, top to bottom of the page, with magenta light
+       rising behind the hero model and the closing call to action. */
+    background:
+        radial-gradient(70% 50% at 50% 0%, rgba(224, 71, 158, 0.12), transparent 70%),
+        linear-gradient(180deg, #000000 0%, #0a0207 35%, #1a0612 70%, #2b0a1e 100%);
     color: var(--landing-text);
     font-family: var(--forma-font);
     overflow-x: clip;
@@ -193,6 +198,21 @@
     overflow: hidden;
 }
 
+/* Faint grid lines and magenta light rising behind the model, faded out
+   at the bottom so the hero melts into the page. */
+.landing-hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px) 50% 0 / 64px 64px,
+        linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px) 50% 0 / 64px 64px,
+        radial-gradient(50% 42% at 50% 80%, rgba(224, 71, 158, 0.62), rgba(120, 24, 78, 0.32) 45%, transparent 75%);
+    -webkit-mask-image: linear-gradient(#000 70%, transparent);
+    mask-image: linear-gradient(#000 70%, transparent);
+    pointer-events: none;
+}
+
 /* The model fills the hero behind the words; it draws itself below the
    buttons (OrbitModel keeps clear of .landing-hero-actions). */
 .landing-hero-model {
@@ -313,8 +333,9 @@
         flex-direction: column;
         align-items: center;
         padding: 24px 24px 32px;
+        border: 1px solid var(--landing-line);
         border-radius: 20px;
-        background: var(--landing-surface);
+        background: rgba(28, 28, 27, 0.82);
         text-align: center;
     }
 
@@ -665,7 +686,7 @@
     align-items: center;
     gap: 32px;
     padding: clamp(96px, 10vw, 140px) 16px !important;
-    background: radial-gradient(60% 80% at 50% 100%, var(--landing-surface), var(--landing-black));
+    background: radial-gradient(60% 90% at 50% 100%, rgba(224, 71, 158, 0.55), rgba(120, 24, 78, 0.25) 50%, transparent 80%);
     text-align: center;
 }
 
@@ -682,7 +703,7 @@
     gap: 16px;
     padding-top: 32px;
     padding-bottom: 40px;
-    border-top: 1px solid var(--landing-surface);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
     .landing-footer p {

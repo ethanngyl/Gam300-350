@@ -375,3 +375,139 @@
         display: block;
     }
 }
+
+/* ============================================================
+   Centred layout (29-12-2026), after centred sign-in pages such as
+   Tines and ClickUp: one card in the middle of a black-to-magenta
+   gradient with faint grid lines, the logo above it. The left hero
+   panel is hidden; the logo still goes back to the landing page.
+   Prefixed with :root so these win over PaletteTheme.css and the
+   phone rules in MobileShell.css. The page stays dark in both themes.
+   ============================================================ */
+
+:root .auth-page {
+    --auth-pink: #e0479e;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 16px;
+    background:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 64px 64px,
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 64px 64px,
+        radial-gradient(110% 75% at 50% 115%, rgba(224, 71, 158, 0.8), rgba(120, 24, 78, 0.4) 45%, transparent 78%),
+        radial-gradient(60% 40% at 85% -10%, rgba(224, 71, 158, 0.16), transparent 70%),
+        #000000;
+    color: #e8e6e1;
+    overflow: hidden;
+}
+
+:root .auth-page .auth-hero,
+:root .auth-page .auth-card-intro,
+:root .auth-page .auth-eyebrow {
+    display: none;
+}
+
+:root .auth-page .auth-panel {
+    width: 100%;
+    padding: 0;
+    align-items: center;
+}
+
+/* The card: frosted charcoal over the gradient. */
+:root .auth-page .auth-card {
+    position: relative;
+    max-width: 420px;
+    padding: 40px 36px 32px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 20px;
+    background: rgba(20, 20, 19, 0.78);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+
+/* The logo sits centred above the heading, on every screen size. */
+:root .auth-page .auth-card-logo {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 24px;
+}
+
+    :root .auth-page .auth-card-logo .auth-logo {
+        flex-direction: column;
+        gap: 12px;
+        color: #ffffff;
+    }
+
+    :root .auth-page .auth-logo-mark {
+        width: 52px;
+        height: 52px;
+        border-color: rgba(255, 255, 255, 0.12);
+        border-radius: 14px;
+        background: #1c1c1b;
+    }
+
+:root .auth-page .auth-card h1,
+:root .auth-page .auth-card.is-login h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+    margin: 0 0 28px;
+    color: #ffffff;
+    font-size: 1.6rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    text-align: center;
+}
+
+:root .auth-page .auth-page .auth-note,
+:root .auth-page .auth-note {
+    margin: -16px 0 20px;
+    text-align: center;
+}
+
+:root .auth-page .auth-submit {
+    height: 48px;
+    border-radius: 999px;
+    transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.15s ease;
+}
+
+    :root .auth-page .auth-submit:active {
+        transform: scale(0.96);
+        transition-duration: 0.08s;
+    }
+
+:root .auth-page .auth-alternative {
+    height: 46px;
+    border-radius: 999px;
+}
+
+:root .auth-page .auth-switch {
+    margin-top: 24px;
+}
+
+@media (max-width: 560px) {
+    :root .auth-page {
+        justify-content: flex-start;
+        padding-top: 32px;
+    }
+
+    :root .auth-page .auth-card {
+        padding: 32px 20px 24px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root .auth-page .auth-submit {
+        transition: none;
+    }
+
+        :root .auth-page .auth-submit:active {
+            transform: none;
+        }
+}
