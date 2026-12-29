@@ -445,9 +445,9 @@ function App() {
         setActiveTab('home');
     }
 
-    // Signs out and shows nextPage: the landing page, or the login screen
-    // when a guest chose to sign in.
-    function handleSignOut(nextPage = 'landing') {
+    // Signs out and shows nextPage: the login screen by default (GL,
+    // 29-12-2026: logging out lands on Log in, not the landing page).
+    function handleSignOut(nextPage = 'login') {
         // Ends the session on the server and clears the cookie. Not awaited:
         // a backend that is down must not stop the user signing out here.
         fetch('/api/v1/auth/logout', { method: 'POST' }).catch(() => { });
@@ -463,9 +463,9 @@ function App() {
         setAuthPage(nextPage);
     }
 
-    // Guests (who aren't really signed in) go to the login screen instead.
+    // Signing out and guests choosing to sign in both end on the login screen.
     function handleSignOutOrSignIn() {
-        confirmLeave(() => handleSignOut(currentUser?.isGuest ? 'login' : 'landing'));
+        confirmLeave(() => handleSignOut('login'));
     }
 
     // Switches page. It clears a stale upload error so it doesn't reappear on
