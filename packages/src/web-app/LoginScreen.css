@@ -433,19 +433,26 @@
     margin-bottom: 24px;
 }
 
+    /* Just the logo tile, like Chronicle's sign-in: no GENESIS wordmark
+       (font-size 0 hides the text; the button keeps its aria-label). */
     :root .auth-page .auth-card-logo .auth-logo {
-        flex-direction: column;
-        gap: 12px;
-        color: #ffffff;
+        gap: 0;
+        font-size: 0;
+        letter-spacing: 0;
     }
 
     :root .auth-page .auth-logo-mark {
-        width: 52px;
-        height: 52px;
-        border-color: rgba(255, 255, 255, 0.12);
-        border-radius: 14px;
-        background: #1c1c1b;
+        width: 44px;
+        height: 44px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 10px;
+        background: #2a2a28;
     }
+
+        :root .auth-page .auth-logo-mark img {
+            width: 22px;
+            height: 22px;
+        }
 
 :root .auth-page .auth-card h1,
 :root .auth-page .auth-card.is-login h1 {
