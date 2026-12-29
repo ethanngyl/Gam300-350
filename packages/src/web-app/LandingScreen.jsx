@@ -8,20 +8,25 @@
 \brief
 The landing page signed-out visitors see first, laid out like the Figma's
 "Landing page - Glass". Top to bottom:
-- a floating glass bar: the logo, Product, How it works, Plans, Log in and
-  Get started;
+- a floating glass bar: the logo, Product, Models, How it works, Plans,
+  Log in and Get started;
 - the headline on black, with a model render behind three glass cards
-  (a finished model, one ready for a scene, one still building);
-- a light panel: the six things you can do in the workspace, beside a
-  screenshot of the Media Library with a build's progress over it;
-- a dark panel: the three steps from photos to a model, beside a tilted
-  screenshot of Home with a "model is ready" note;
+  (a finished model, one ready for a scene, one still building), and a
+  "Free plan" note beside the buttons;
+- a light panel: photos in, points, a model out (the fox sample set), then
+  the six things you can do in the workspace, beside a screenshot of the
+  Media Library with a model's source photos over it;
+- a dark panel: a gallery of models built in Genesis;
+- a dark panel: the three steps from photos to a model, each on a card
+  with a piece of the app it happens in (adding photos, the build's
+  progress, the finished model's menu);
 - a light panel: Plans (plans.js), with a Monthly / Annual switch;
 - a dark panel: the closing call to action;
 - the footer.
 "Log in" and "Get started" both open the login screen, which links to
-create-account. The pictures are our own (landing/): screenshots of the real app
-and renders of the cat statue sample model. The panels keep their own
+create-account. The pictures are our own (landing/): screenshots of the real app,
+renders of the cat statue and fox sample models (engine/assets/samples), and
+five of the fox photos from "Sample Image Set". The panels keep their own
 light and dark colours in both themes, as in the design.
 - LandingScreen({ onLogIn })
 React component.
@@ -32,14 +37,21 @@ import Icon from './Icons.jsx';
 import genesisLogo from './GenesisLogo.svg';
 import { PLANS } from './plans.js';
 import mediaLibraryScreenshot from './landing/app-media-library.webp';
-import homeScreenshot from './landing/app-home.webp';
 import catFrontImage from './landing/cat-front.webp';
 import catSideImage from './landing/cat-side.webp';
 import catTurnedImage from './landing/cat-turned.webp';
+import foxModelImage from './landing/fox-model.webp';
+import foxPointsImage from './landing/fox-points.webp';
+import foxPhoto1 from './landing/fox-photo-1.webp';
+import foxPhoto2 from './landing/fox-photo-2.webp';
+import foxPhoto3 from './landing/fox-photo-3.webp';
+import foxPhoto4 from './landing/fox-photo-4.webp';
+import foxPhoto5 from './landing/fox-photo-5.webp';
 import './LandingScreen.css';
 
 const NAV_LINKS = [
     { id: 'product', label: 'Product' },
+    { id: 'models', label: 'Models' },
     { id: 'how-it-works', label: 'How it works' },
     { id: 'plans', label: 'Plans' },
 ];
@@ -49,6 +61,37 @@ const HERO_CARDS = [
     { name: 'Cat statue', detail: 'Built from 48 photos', image: catFrontImage },
     { name: 'Cat statue side scan', detail: 'Ready to place in a scene', image: catSideImage },
     { name: 'Cat statue (turned)', detail: 'Building model', image: catTurnedImage, progress: 0.53 },
+];
+
+// Five of the 50 fox photos in "Sample Image Set", shown as small thumbnails.
+const FOX_PHOTOS = [foxPhoto1, foxPhoto2, foxPhoto3, foxPhoto4, foxPhoto5];
+const FOX_PHOTO_COUNT = 50;
+
+// Photos in, a model out: the fox sample from its photos to the model.
+const PIPELINE = [
+    {
+        title: `${FOX_PHOTO_COUNT} photos`,
+        text: 'Shot on a phone, working round the fox from every side.',
+    },
+    {
+        title: 'Cameras aligned',
+        text: 'Genesis works out where each photo was taken and places the first points.',
+        image: foxPointsImage,
+        alt: 'Sparse coloured points in the shape of the fox',
+    },
+    {
+        title: 'A 3D model',
+        text: 'True colour, ready to turn, clean up and drop into a scene.',
+        image: foxModelImage,
+        alt: 'The finished fox model',
+    },
+];
+
+// The models gallery. The first one is shown large.
+const GALLERY = [
+    { name: 'Cat statue', detail: 'Sample model', image: catFrontImage },
+    { name: 'Fox', detail: 'From the sample photo set', image: foxModelImage },
+    { name: 'Cat statue side scan', detail: 'Sample model', image: catSideImage },
 ];
 
 const FEATURES = [
@@ -62,8 +105,8 @@ const FEATURES = [
 
 // The build progress shown over the Media Library screenshot.
 const BUILD_STEPS = [
-    { label: 'Photos checked', value: '52 / 52', state: 'is-done' },
-    { label: 'Cameras aligned', value: '52 / 52', state: 'is-done' },
+    { label: 'Photos checked', value: `${FOX_PHOTO_COUNT} / ${FOX_PHOTO_COUNT}`, state: 'is-done' },
+    { label: 'Cameras aligned', value: `${FOX_PHOTO_COUNT} / ${FOX_PHOTO_COUNT}`, state: 'is-done' },
     { label: 'Building model', value: '58%', state: 'is-active', progress: 0.58 },
     { label: 'Ready to view', value: '\u2013', state: 'is-pending' },
 ];
@@ -83,8 +126,25 @@ const STEPS = [
     },
 ];
 
+// The finished model's menu on the third step's card.
+const READY_ACTIONS = ['Open in viewer', 'Add to a scene', 'Export'];
+
 // The picture at the top of each plan's card.
 const PLAN_IMAGES = { free: catTurnedImage, pro: catFrontImage, max: catSideImage };
+
+// A step's number, title and line, under its card.
+function StepText({ index }) {
+    const step = STEPS[index];
+    return (
+        <div className="landing-step-text">
+            <span className="landing-step-number">{String(index + 1).padStart(2, '0')}</span>
+            <span>
+                <h3>{step.title}</h3>
+                <p>{step.text}</p>
+            </span>
+        </div>
+    );
+}
 
 function scrollToSection(sectionId) {
     document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -156,6 +216,7 @@ function LandingScreen({ onLogIn }) {
                         <div className="landing-actions">
                             <PillButton onClick={getStarted}>Get started free</PillButton>
                             <button type="button" className="landing-pill is-outline" onClick={logIn}>Log in</button>
+                            <span className="landing-free-note">Free plan, no card needed.</span>
                         </div>
                     </div>
 
@@ -181,6 +242,35 @@ function LandingScreen({ onLogIn }) {
                 </section>
 
                 <section className="landing-panel is-light" id="product">
+                    <div className="landing-container landing-pipeline">
+                        <div className="landing-section-head">
+                            <h2>Your photos in, a model out.</h2>
+                            <p className="landing-lead">
+                                Genesis places millions of coloured points where your photos agree, so the
+                                model keeps the real colour and texture.
+                            </p>
+                        </div>
+                        <ol className="landing-strip">
+                            {PIPELINE.map((stage, index) => (
+                                <li key={stage.title}>
+                                    {index === 0 ? (
+                                        <div className="landing-strip-panel is-fan" aria-hidden="true">
+                                            {FOX_PHOTOS.map((photo) => (
+                                                <img key={photo} src={photo} alt="" loading="lazy" />
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <div className="landing-strip-panel">
+                                            <img src={stage.image} alt={stage.alt} loading="lazy" />
+                                        </div>
+                                    )}
+                                    <h3>{stage.title}</h3>
+                                    <p>{stage.text}</p>
+                                </li>
+                            ))}
+                        </ol>
+                    </div>
+
                     <div className="landing-container landing-split">
                         <div className="landing-split-copy">
                             <h2>Check, build, stage and export in one workspace.</h2>
@@ -203,68 +293,118 @@ function LandingScreen({ onLogIn }) {
                             />
                             <div className="landing-glass landing-build-card" aria-hidden="true">
                                 <div className="landing-build-card-head">
-                                    <strong>Cat statue</strong>
-                                    <small>Started a min ago</small>
+                                    <strong>Fox</strong>
+                                    <small>Source photos</small>
                                 </div>
-                                <ul>
-                                    {BUILD_STEPS.map((step) => (
-                                        <li key={step.label} className={step.state}>
-                                            <span className="landing-build-dot" />
-                                            <span>{step.label}</span>
-                                            <span className="landing-build-value">{step.value}</span>
-                                            {step.progress !== undefined && (
-                                                <span className="landing-bar">
-                                                    <span style={{ width: `${step.progress * 100}%` }} />
-                                                </span>
-                                            )}
-                                        </li>
+                                <div className="landing-thumbs">
+                                    {FOX_PHOTOS.map((photo) => (
+                                        <img key={photo} src={photo} alt="" />
                                     ))}
-                                </ul>
+                                    <span>+{FOX_PHOTO_COUNT - FOX_PHOTOS.length}</span>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </section>
 
+                <section className="landing-panel is-dark" id="models">
+                    <div className="landing-container">
+                        <div className="landing-section-head">
+                            <h2>Models built in Genesis.</h2>
+                            <p className="landing-lead">
+                                Each one started as a set of photos or a short video.
+                            </p>
+                        </div>
+                        <ul className="landing-gallery">
+                            {GALLERY.map((model) => (
+                                <li key={model.name}>
+                                    <img src={model.image} alt={`${model.name} model`} loading="lazy" />
+                                    <span className="landing-gallery-caption">
+                                        <strong>{model.name}</strong>
+                                        <small>{model.detail}</small>
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                </section>
+
                 <section className="landing-panel is-dark is-grid" id="how-it-works">
-                    <div className="landing-container landing-split">
-                        <div className="landing-split-copy">
+                    <div className="landing-container">
+                        <div className="landing-section-head">
                             <h2>Three steps from photos to a model.</h2>
                             <p className="landing-lead">
                                 You take the photos. Genesis builds the model in the cloud while you carry on
                                 in your browser.
                             </p>
-                            <ol className="landing-steps">
-                                {STEPS.map((step, index) => (
-                                    <li key={step.title}>
-                                        <span className="landing-step-number">{String(index + 1).padStart(2, '0')}</span>
-                                        <span>
-                                            <h3>{step.title}</h3>
-                                            <p>{step.text}</p>
-                                        </span>
-                                    </li>
-                                ))}
-                            </ol>
-                            <p className="landing-video-note">
-                                <Icon name="video" size={18} />
-                                Shot a video instead? The Video Frame Extractor pulls the frames out for you.
-                            </p>
                         </div>
-
-                        <div className="landing-tilted" aria-hidden="true">
-                            <div className="landing-tilted-window">
-                                <div className="landing-tilted-bar">
-                                    <span /><span /><span />
+                        <ol className="landing-steps">
+                            <li>
+                                <div className="landing-step-ui" aria-hidden="true">
+                                    <div className="landing-step-ui-head">
+                                        <strong>Add photos</strong>
+                                        <small>{FOX_PHOTO_COUNT} added</small>
+                                    </div>
+                                    <div className="landing-thumbs">
+                                        {FOX_PHOTOS.map((photo) => (
+                                            <img key={photo} src={photo} alt="" />
+                                        ))}
+                                        <span>+{FOX_PHOTO_COUNT - FOX_PHOTOS.length}</span>
+                                    </div>
+                                    <p className="landing-step-note">2 blurry shots flagged. Remove them before you build.</p>
+                                    <span className="landing-step-button">Build model</span>
                                 </div>
-                                <img src={homeScreenshot} alt="" loading="lazy" />
-                            </div>
-                            <div className="landing-glass landing-toast">
-                                <img src={catFrontImage} alt="" />
-                                <span>
-                                    <strong>Cat statue is ready</strong>
-                                    <small>Open it, or add it to a scene</small>
-                                </span>
-                            </div>
-                        </div>
+                                <StepText index={0} />
+                            </li>
+                            <li>
+                                <div className="landing-step-ui" aria-hidden="true">
+                                    <div className="landing-step-ui-head">
+                                        <strong>Fox</strong>
+                                        <small>Started a min ago</small>
+                                    </div>
+                                    <ul className="landing-build-list">
+                                        {BUILD_STEPS.map((step) => (
+                                            <li key={step.label} className={step.state}>
+                                                <span className="landing-build-dot" />
+                                                <span>{step.label}</span>
+                                                <span className="landing-build-value">{step.value}</span>
+                                                {step.progress !== undefined && (
+                                                    <span className="landing-bar">
+                                                        <span style={{ width: `${step.progress * 100}%` }} />
+                                                    </span>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <p className="landing-step-note">You can close this tab while it builds.</p>
+                                </div>
+                                <StepText index={1} />
+                            </li>
+                            <li>
+                                <div className="landing-step-ui" aria-hidden="true">
+                                    <div className="landing-step-ready">
+                                        <img src={foxModelImage} alt="" loading="lazy" />
+                                        <span>
+                                            <strong>Fox is ready</strong>
+                                            <small>From the sample photo set</small>
+                                        </span>
+                                    </div>
+                                    <ul className="landing-step-menu">
+                                        {READY_ACTIONS.map((action) => (
+                                            <li key={action}>
+                                                {action}
+                                                {action === 'Export' && <small>PLY, OBJ, GLB, STL</small>}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                                <StepText index={2} />
+                            </li>
+                        </ol>
+                        <p className="landing-video-note">
+                            <Icon name="video" size={18} />
+                            Shot a video instead? The Video Frame Extractor pulls the frames out for you.
+                        </p>
                     </div>
                 </section>
 

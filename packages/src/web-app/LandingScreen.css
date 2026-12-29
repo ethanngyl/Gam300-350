@@ -503,20 +503,22 @@
 
 /* ---------- How it works (dark panel) ---------- */
 
+/* Three cards side by side, each with a piece of the app over its text. */
 .landing-steps {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: clamp(40px, 4.5vw, 52px) !important;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: clamp(40px, 4.5vw, 64px) !important;
 }
 
-    .landing-steps li {
+    .landing-steps > li {
         display: flex;
-        gap: 26px;
-        padding: 26px 24px 28px;
+        flex-direction: column;
+        gap: 24px;
+        padding: 16px 16px 24px;
         border: 1px solid rgba(255, 255, 255, 0.1);
-        border-radius: 8px;
-        background: rgba(255, 255, 255, 0.015);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.02);
     }
 
     .landing-steps h3 {
@@ -530,6 +532,142 @@
         color: #a8a6a1;
         font-size: 0.98rem;
         line-height: 1.6;
+    }
+
+.landing-step-text {
+    display: flex;
+    gap: 16px;
+    padding: 0 8px;
+}
+
+/* The piece of the app on each step's card. */
+.landing-step-ui {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 236px;
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    background: #0d0d0c;
+    font-size: 0.86rem;
+}
+
+    .landing-steps .landing-step-ui p.landing-step-note {
+        margin: auto 0 0;
+        color: var(--landing-muted);
+        font-size: 0.82rem;
+        line-height: 1.5;
+    }
+
+.landing-step-ui-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+    .landing-step-ui-head strong {
+        color: #ffffff;
+        font-weight: 600;
+    }
+
+    .landing-step-ui-head small {
+        color: var(--landing-muted);
+        font-size: 0.8rem;
+    }
+
+.landing-step-button {
+    align-self: flex-start;
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: var(--landing-pink);
+    color: #0a0a0a;
+    font-weight: 600;
+    font-size: 0.82rem;
+}
+
+.landing-build-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+    .landing-build-list li {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 12px;
+        row-gap: 8px;
+        color: var(--landing-text);
+    }
+
+    .landing-build-list li.is-pending {
+        color: var(--landing-muted);
+    }
+
+    .landing-build-list .landing-bar {
+        grid-column: 2 / 4;
+    }
+
+.landing-step-ready {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+    .landing-step-ready img {
+        width: 56px;
+        height: 56px;
+        border-radius: 8px;
+        object-fit: cover;
+        background: #111110;
+    }
+
+    .landing-step-ready span {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .landing-step-ready strong {
+        color: #ffffff;
+        font-weight: 600;
+    }
+
+    .landing-step-ready small {
+        color: var(--landing-muted);
+        font-size: 0.8rem;
+    }
+
+.landing-step-menu {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+    .landing-step-menu li {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px;
+        color: var(--landing-text);
+    }
+
+        .landing-step-menu li + li {
+            border-top: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .landing-step-menu li:first-child {
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+    .landing-step-menu small {
+        color: var(--landing-muted);
+        font-family: var(--forma-font-mono, 'IBM Plex Mono', monospace);
+        font-size: 0.76rem;
     }
 
 .landing-step-number {
@@ -553,78 +691,6 @@
     .landing-video-note svg {
         flex: none;
         margin-top: 2px;
-    }
-
-/* The Home screenshot, tilted back as in the design. */
-.landing-tilted {
-    position: relative;
-    perspective: 1600px;
-    padding-bottom: 40px;
-}
-
-.landing-tilted-window {
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-radius: 12px;
-    background: #0a0a0a;
-    overflow: hidden;
-    box-shadow: 0 40px 80px rgba(0, 0, 0, 0.5);
-    transform: rotateY(-14deg) rotateX(6deg) rotateZ(1deg);
-    transform-origin: 30% 50%;
-}
-
-    .landing-tilted-window img {
-        display: block;
-        width: 100%;
-    }
-
-.landing-tilted-bar {
-    display: flex;
-    gap: 7px;
-    padding: 12px 14px;
-    background: #141413;
-}
-
-    .landing-tilted-bar span {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: #3a3a38;
-    }
-
-.landing-toast {
-    position: absolute;
-    right: 0;
-    bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 18px 12px 12px;
-    background: rgba(22, 22, 21, 0.82);
-}
-
-    .landing-toast img {
-        width: 40px;
-        height: 40px;
-        border-radius: 8px;
-        object-fit: cover;
-        background: #0a0c10;
-    }
-
-    .landing-toast span {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-    }
-
-    .landing-toast strong {
-        color: #ffffff;
-        font-size: 1rem;
-        font-weight: 600;
-    }
-
-    .landing-toast small {
-        color: #a8a6a1;
-        font-size: 0.86rem;
     }
 
 /* ---------- Plans (light panel) ---------- */
@@ -817,6 +883,171 @@
         font-size: 0.85rem;
     }
 
+
+/* ---------- Free plan note (hero) ---------- */
+
+.landing-free-note {
+    align-self: center;
+    margin-left: 4px;
+    color: var(--landing-muted);
+    font-size: 0.92rem;
+}
+
+/* ---------- Section heads ---------- */
+
+.landing-section-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: clamp(24px, 4vw, 64px);
+}
+
+    .landing-section-head .landing-lead {
+        margin-top: 0 !important;
+        max-width: 34em;
+    }
+
+/* ---------- Photos in, a model out (light panel) ---------- */
+
+.landing-pipeline {
+    margin-bottom: clamp(64px, 7vw, 96px);
+}
+
+.landing-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: clamp(40px, 4.5vw, 64px) !important;
+}
+
+    .landing-strip h3 {
+        margin-top: 16px;
+        font-size: 1.06rem;
+        font-weight: 500;
+    }
+
+    .landing-strip p {
+        margin-top: 6px;
+        color: #5c5c58;
+        font-size: 0.95rem;
+        line-height: 1.5;
+    }
+
+.landing-strip-panel {
+    position: relative;
+    aspect-ratio: 4 / 3;
+    border-radius: 12px;
+    background: #111110;
+    overflow: hidden;
+}
+
+    .landing-strip-panel > img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+    /* The photos fanned out like a stack of prints. */
+    .landing-strip-panel.is-fan > img {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 34%;
+        height: auto;
+        aspect-ratio: 3 / 4;
+        border: 3px solid #efeeea;
+        border-radius: 6px;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+    }
+
+        .landing-strip-panel.is-fan > img:nth-child(1) { transform: translate(-125%, -50%) rotate(-12deg); }
+        .landing-strip-panel.is-fan > img:nth-child(2) { transform: translate(-90%, -53%) rotate(-6deg); }
+        .landing-strip-panel.is-fan > img:nth-child(3) { transform: translate(-50%, -55%); }
+        .landing-strip-panel.is-fan > img:nth-child(4) { transform: translate(-10%, -53%) rotate(6deg); }
+        .landing-strip-panel.is-fan > img:nth-child(5) { transform: translate(25%, -50%) rotate(12deg); }
+
+/* ---------- Source photo thumbnails ---------- */
+
+.landing-thumbs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 6px;
+}
+
+    .landing-thumbs img,
+    .landing-thumbs span {
+        aspect-ratio: 3 / 4;
+        width: 100%;
+        border-radius: 4px;
+        object-fit: cover;
+    }
+
+    .landing-thumbs span {
+        display: grid;
+        place-items: center;
+        background: rgba(255, 255, 255, 0.08);
+        color: var(--landing-text);
+        font-family: var(--forma-font-mono, 'IBM Plex Mono', monospace);
+        font-size: 0.8rem;
+    }
+
+.landing-build-card .landing-thumbs {
+    margin-top: 16px;
+}
+
+/* ---------- Models gallery (dark panel) ---------- */
+
+.landing-gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: clamp(40px, 4.5vw, 64px) !important;
+    aspect-ratio: 16 / 9;
+}
+
+    .landing-gallery li {
+        position: relative;
+        border-radius: 20px;
+        background: #0d0d0c;
+        overflow: hidden;
+    }
+
+        .landing-gallery li:first-child {
+            grid-row: 1 / 3;
+        }
+
+    .landing-gallery img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+.landing-gallery-caption {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background: rgba(18, 18, 18, 0.62);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+    .landing-gallery-caption strong {
+        color: #ffffff;
+        font-weight: 600;
+    }
+
+    .landing-gallery-caption small {
+        color: #a8a6a1;
+        font-size: 0.82rem;
+    }
+
 /* ---------- Narrower screens ---------- */
 
 @media (max-width: 960px) {
@@ -848,9 +1079,26 @@
         margin: 0 auto;
     }
 
-    .landing-tilted {
-        margin-top: 24px;
+    .landing-section-head,
+    .landing-strip,
+    .landing-steps {
+        grid-template-columns: 1fr;
     }
+
+    .landing-gallery {
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto;
+        aspect-ratio: auto;
+    }
+
+        .landing-gallery li {
+            aspect-ratio: 1;
+        }
+
+        .landing-gallery li:first-child {
+            grid-row: auto;
+            grid-column: 1 / 3;
+        }
 }
 
 @media (max-width: 560px) {
