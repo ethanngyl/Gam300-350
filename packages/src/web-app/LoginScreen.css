@@ -379,7 +379,7 @@
 /* ============================================================
    Centred layout (29-12-2026), after centred sign-in pages such as
    Tines and ClickUp: one card in the middle of a black-to-magenta
-   gradient with faint grid lines, the logo above it. The left hero
+   gradient, the logo above it. The left hero
    panel is hidden; the logo still goes back to the landing page.
    Prefixed with :root so these win over PaletteTheme.css and the
    phone rules in MobileShell.css. The page stays dark in both themes.
@@ -394,8 +394,6 @@
     justify-content: center;
     padding: 48px 16px;
     background:
-        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 64px 64px,
-        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px) 0 0 / 64px 64px,
         radial-gradient(110% 75% at 50% 115%, rgba(224, 71, 158, 0.8), rgba(120, 24, 78, 0.4) 45%, transparent 78%),
         radial-gradient(60% 40% at 85% -10%, rgba(224, 71, 158, 0.16), transparent 70%),
         #000000;
