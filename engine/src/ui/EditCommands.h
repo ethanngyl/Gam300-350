@@ -146,6 +146,26 @@ private:
     bool m_hidden = false;
 };
 
+//Changes which splats of a model are selected (the colour picker), nothing in the splat data
+//Stores the selection before and after as ascending splat indices, empty = nothing selected
+//The renderer must outlive the command, MainWindow clears the undo stack when a model is removed
+class SelectSplatsCommand : public QUndoCommand {
+public:
+    SelectSplatsCommand(SplatRenderer* renderer, int modelIndex, std::vector<uint32_t> before,
+                        std::vector<uint32_t> after, QUndoCommand* parent = nullptr);
+
+    void undo() override;
+    void redo() override;
+
+private:
+    void Apply(const std::vector<uint32_t>& indices);
+
+    SplatRenderer* m_renderer;
+    int m_modelIndex;
+    std::vector<uint32_t> m_before;
+    std::vector<uint32_t> m_after;
+};
+
 //Replaces some of a model's splats with edited versions (moved, rotated or scaled)
 //Stores the affected splats before and after, so undo restores them exactly
 //The model and renderer must outlive the command

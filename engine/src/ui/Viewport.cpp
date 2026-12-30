@@ -522,9 +522,24 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
         }
     }
 
+    const int modelIndex = m_renderer->GetSelectedModel();
+    //What is selected on this model now, kept for undo
+    std::vector<uint32_t> before;
+    if (m_renderer->HasSelection() && m_renderer->SelectionModel() == modelIndex) before = m_renderer->Selection();
+
+    //Applies the new selection and reports it so it becomes one undo step
+    const auto commit = [&](std::vector<uint32_t> after) {
+        if (before == after) return;
+        if (onColorSelectionEdited) {
+            onColorSelectionEdited(modelIndex, before, after); //The command applies it
+        }
+        else if (after.empty()) m_renderer->ClearSelection();
+        else m_renderer->SetSelection(modelIndex, std::move(after));
+    };
+
     if (picked < 0) {
         if (add) return; //Shift-click on nothing keeps what is selected
-        if (m_colorPickSelecting) m_renderer->ClearSelection();
+        if (m_colorPickSelecting) commit({});
         m_colorPickSelecting = false;
         return;
     }
@@ -537,14 +552,13 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
         }
     }
     //Shift: merge with the picker's current selection (both ascending), duplicates dropped
-    if (add && m_colorPickSelecting && m_renderer->SelectionModel() == m_renderer->GetSelectedModel()) {
-        const std::vector<uint32_t>& existing = m_renderer->Selection();
+    if (add && m_colorPickSelecting && !before.empty()) {
         std::vector<uint32_t> merged;
-        merged.reserve(existing.size() + matches.size());
-        std::set_union(existing.begin(), existing.end(), matches.begin(), matches.end(), std::back_inserter(merged));
+        merged.reserve(before.size() + matches.size());
+        std::set_union(before.begin(), before.end(), matches.begin(), matches.end(), std::back_inserter(merged));
         matches = std::move(merged);
     }
-    m_renderer->SetSelection(m_renderer->GetSelectedModel(), std::move(matches));
+    commit(std::move(matches));
     m_colorPickSelecting = true;
 }
 

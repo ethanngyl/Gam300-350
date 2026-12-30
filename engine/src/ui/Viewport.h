@@ -60,6 +60,10 @@ public:
     // Engine -> Qt UI: same as onTransformEdited but for the crop box.
     std::function<void(const glm::mat4& before, const glm::mat4& after)> onCropBoxEdited;
 
+    // Engine -> Qt UI: called when the colour picker changes the splat selection of a model, with the
+    // selection before and after (ascending splat indices, empty = none).
+    std::function<void(int modelIndex, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after)> onColorSelectionEdited;
+
     // Qt UI -> ImGui: whether the ImGui "Engine Stats" overlay is drawn.
     void setShowImGuiStats(bool show) { m_showImGuiStats = show; }
 

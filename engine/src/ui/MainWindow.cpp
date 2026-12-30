@@ -181,6 +181,11 @@ MainWindow::MainWindow() {
     m_viewport->onCropBoxEdited = [this](const glm::mat4& before, const glm::mat4& after) {
         commitCropBoxEdit(before, after);
     };
+    //A colour picker click is one undo step
+    m_viewport->onColorSelectionEdited = [this](int modelIndex, const std::vector<uint32_t>& before,
+                                                const std::vector<uint32_t>& after) {
+        m_undo.push(new SelectSplatsCommand(m_viewport->renderer(), modelIndex, before, after));
+    };
     // Runs inside paintGL, so the results box is shown on the next event loop pass instead.
     m_viewport->metrics().onRecordingFinished = [this](const FrameMetrics::RecordingSummary& summary) {
         QTimer::singleShot(0, this, [this, summary] { showRecordingSummary(summary); });

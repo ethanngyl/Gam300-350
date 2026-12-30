@@ -141,6 +141,32 @@ void RemoveSplatsCommand::undo() {
     m_renderer->UpdateModel(m_model, restored);
 }
 
+SelectSplatsCommand::SelectSplatsCommand(SplatRenderer* renderer, int modelIndex, std::vector<uint32_t> before,
+                                         std::vector<uint32_t> after, QUndoCommand* parent)
+    : QUndoCommand(parent), m_renderer(renderer), m_modelIndex(modelIndex),
+      m_before(std::move(before)), m_after(std::move(after))
+{
+    setText(QString("Select %1 Splats").arg(m_after.size()));
+}
+
+void SelectSplatsCommand::Apply(const std::vector<uint32_t>& indices) {
+    SplatModel* model = m_renderer->GetModel(m_modelIndex);
+    //Nothing to select, or the splat list changed under us and the indices are stale
+    if (!model || indices.empty() || indices.back() >= model->splats().size()) {
+        m_renderer->ClearSelection();
+        return;
+    }
+    m_renderer->SetSelection(m_modelIndex, indices);
+}
+
+void SelectSplatsCommand::undo() {
+    Apply(m_before);
+}
+
+void SelectSplatsCommand::redo() {
+    Apply(m_after);
+}
+
 MoveSplatsCommand::MoveSplatsCommand(SplatRenderer* renderer, SplatModel* model, const std::vector<uint32_t>& indices,
                                      const glm::mat4& deltaModel, QUndoCommand* parent)
     : QUndoCommand(parent), m_renderer(renderer), m_model(model), m_indices(indices)
