@@ -132,7 +132,8 @@ private:
 
     //Colour picker: selects every splat of the selected model whose colour matches the splat under
     //the cursor (same highlight as the crop box selection). Clicking empty space clears it.
-    void PickColorAt(const QPointF& pos);
+    //add (Shift held) keeps the current selection and adds the new colour to it, and empty space does nothing.
+    void PickColorAt(const QPointF& pos, bool add);
     //Turns the picker on or off, turning it off releases the splats it selected
     void SetColorPickActive(bool active);
 

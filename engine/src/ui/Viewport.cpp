@@ -35,6 +35,7 @@ overlay. Loading and editing splats is done by the Qt editor panels.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 
 #include <stdexcept>
 #include <string>
@@ -481,7 +482,7 @@ void Viewport::DrawToolButtons() {
         SetColorPickActive(!m_colorPickActive);
     }
     if (m_colorPickActive) ImGui::PopStyleColor();
-    ImGui::SetItemTooltip("Color picker (T): click a splat of the selected model to select every splat of that color");
+    ImGui::SetItemTooltip("Color picker (T): Click a selected model to select splats of that color clicked. Shift+click to add.");
     ImGui::End();
 }
 
@@ -492,7 +493,7 @@ void Viewport::SetColorPickActive(bool active) {
     m_colorPickSelecting = false;
 }
 
-void Viewport::PickColorAt(const QPointF& pos) {
+void Viewport::PickColorAt(const QPointF& pos, bool add) {
     SplatModel* model = m_renderer->GetModel(m_renderer->GetSelectedModel());
     if (!model || model->GetIsHidden() || m_cropBox.active) return;
 
@@ -522,6 +523,7 @@ void Viewport::PickColorAt(const QPointF& pos) {
     }
 
     if (picked < 0) {
+        if (add) return; //Shift-click on nothing keeps what is selected
         if (m_colorPickSelecting) m_renderer->ClearSelection();
         m_colorPickSelecting = false;
         return;
@@ -533,6 +535,14 @@ void Viewport::PickColorAt(const QPointF& pos) {
         if (glm::distance(splats[i].color, target) <= kPickColorTolerance) {
             matches.push_back(static_cast<uint32_t>(i));
         }
+    }
+    //Shift: merge with the picker's current selection (both ascending), duplicates dropped
+    if (add && m_colorPickSelecting && m_renderer->SelectionModel() == m_renderer->GetSelectedModel()) {
+        const std::vector<uint32_t>& existing = m_renderer->Selection();
+        std::vector<uint32_t> merged;
+        merged.reserve(existing.size() + matches.size());
+        std::set_union(existing.begin(), existing.end(), matches.begin(), matches.end(), std::back_inserter(merged));
+        matches = std::move(merged);
     }
     m_renderer->SetSelection(m_renderer->GetSelectedModel(), std::move(matches));
     m_colorPickSelecting = true;
@@ -743,7 +753,7 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
 
     //Colour picker: the left click picks instead of panning the camera
     if (m_colorPickActive && event->button() == Qt::LeftButton) {
-        PickColorAt(event->position());
+        PickColorAt(event->position(), event->modifiers().testFlag(Qt::ShiftModifier));
         return;
     }
 
