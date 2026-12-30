@@ -45,6 +45,11 @@ namespace {
     // Overlay layout, shared so the stats window can sit below the tool buttons.
     constexpr float kOverlayPad = 10.0f;
     constexpr float kToolButtonHeight = 26.0f;
+    // Colour picker: how close (screen pixels) a splat must be to the cursor to be picked,
+    // the least opaque splat that can be picked, and how far apart two colours (RGB, 0..1) may be to match.
+    constexpr float kPickRadiusPixels = 10.0f;
+    constexpr float kPickMinAlpha = 0.2f;
+    constexpr float kPickColorTolerance = 0.08f;
 }
 
 Viewport::Viewport(QWidget* parent)
@@ -469,7 +474,68 @@ void Viewport::DrawToolButtons() {
         ImGui::SetItemTooltip("%s", kTooltips[i]);
         if (i < kModeCount - 1) ImGui::SameLine();
     }
+    //Colour picker toggle, separate from the transform tools so the gizmo and shortcuts are untouched
+    ImGui::SameLine();
+    if (m_colorPickActive) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.45f, 0.8f, 1.0f));
+    if (ImGui::Button("Color", ImVec2(kButtonWidth, kToolButtonHeight))) {
+        SetColorPickActive(!m_colorPickActive);
+    }
+    if (m_colorPickActive) ImGui::PopStyleColor();
+    ImGui::SetItemTooltip("Color picker: click a splat of the selected model to select every splat of that color");
     ImGui::End();
+}
+
+void Viewport::SetColorPickActive(bool active) {
+    if (m_colorPickActive == active) return;
+    m_colorPickActive = active;
+    if (!active && m_colorPickSelecting && m_renderer) m_renderer->ClearSelection();
+    m_colorPickSelecting = false;
+}
+
+void Viewport::PickColorAt(const QPointF& pos) {
+    SplatModel* model = m_renderer->GetModel(m_renderer->GetSelectedModel());
+    if (!model || model->GetIsHidden() || m_cropBox.active) return;
+
+    const float w = static_cast<float>(width());
+    const float h = static_cast<float>(height());
+    if (w <= 0.0f || h <= 0.0f) return;
+    const glm::mat4 viewProj = m_camera.getProjection(w / h) * m_camera.getView();
+    const glm::mat4 toClip = viewProj * model->GetTransform();
+    const std::vector<SplatVertex>& splats = model->splats();
+
+    //The splat closest to the camera among those drawn within a few pixels of the cursor
+    int picked = -1;
+    float pickedDepth = 0.0f;
+    for (size_t i = 0; i < splats.size(); ++i) {
+        if (splats[i].alpha < kPickMinAlpha) continue;
+        const glm::vec4 clip = toClip * glm::vec4(splats[i].position, 1.0f);
+        if (clip.w <= 0.0f) continue; //Behind the camera
+        const float x = (clip.x / clip.w * 0.5f + 0.5f) * w;
+        const float y = (1.0f - (clip.y / clip.w * 0.5f + 0.5f)) * h;
+        const float dx = x - static_cast<float>(pos.x());
+        const float dy = y - static_cast<float>(pos.y());
+        if (dx * dx + dy * dy > kPickRadiusPixels * kPickRadiusPixels) continue;
+        if (picked < 0 || clip.w < pickedDepth) {
+            picked = static_cast<int>(i);
+            pickedDepth = clip.w;
+        }
+    }
+
+    if (picked < 0) {
+        if (m_colorPickSelecting) m_renderer->ClearSelection();
+        m_colorPickSelecting = false;
+        return;
+    }
+
+    const glm::vec3 target = splats[picked].color;
+    std::vector<uint32_t> matches; //Ascending, as SetSelection expects
+    for (size_t i = 0; i < splats.size(); ++i) {
+        if (glm::distance(splats[i].color, target) <= kPickColorTolerance) {
+            matches.push_back(static_cast<uint32_t>(i));
+        }
+    }
+    m_renderer->SetSelection(m_renderer->GetSelectedModel(), std::move(matches));
+    m_colorPickSelecting = true;
 }
 
 void Viewport::DrawRecordingIndicator() {
@@ -674,6 +740,12 @@ void Viewport::mousePressEvent(QMouseEvent* event) {
     //Gizmo was hovered on the last frame
     //This click grabs an arrow not move the camera.
     if (event->button() == Qt::LeftButton && (ImGuizmo::IsOver() || ImGuizmo::IsUsing())) return;
+
+    //Colour picker: the left click picks instead of panning the camera
+    if (m_colorPickActive && event->button() == Qt::LeftButton) {
+        PickColorAt(event->position());
+        return;
+    }
 
     m_input.CallbackMouseClick(event->button(), InputManager::PRESS, 0.0, 0.0);
     if (event->button() == Qt::LeftButton) m_leftHeld = true;

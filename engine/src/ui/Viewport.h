@@ -130,6 +130,15 @@ private:
     //Tells the frame metrics what the user is doing this frame (drag, nudge, camera, idle)
     void ReportMetricsActivity();
 
+    //Colour picker: selects every splat of the selected model whose colour matches the splat under
+    //the cursor (same highlight as the crop box selection). Clicking empty space clears it.
+    void PickColorAt(const QPointF& pos);
+    //Turns the picker on or off, turning it off releases the splats it selected
+    void SetColorPickActive(bool active);
+
+    bool m_colorPickActive = false;
+    bool m_colorPickSelecting = false; //The renderer's current selection came from the picker
+
     Camera m_camera;
     InputManager m_input;
     std::unique_ptr<SplatRenderer> m_renderer; // created once the GL context exists
