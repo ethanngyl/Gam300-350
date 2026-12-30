@@ -481,7 +481,7 @@ void Viewport::DrawToolButtons() {
         SetColorPickActive(!m_colorPickActive);
     }
     if (m_colorPickActive) ImGui::PopStyleColor();
-    ImGui::SetItemTooltip("Color picker: click a splat of the selected model to select every splat of that color");
+    ImGui::SetItemTooltip("Color picker (T): click a splat of the selected model to select every splat of that color");
     ImGui::End();
 }
 
@@ -783,6 +783,11 @@ void Viewport::keyPressEvent(QKeyEvent* event) {
     if (!m_glInitialized) return;
     ImGuiQtBackend::ProcessKey(*event, true);
     if (ImGui::GetIO().WantCaptureKeyboard) return;
+    //T toggles the colour picker, on the real press only
+    if (event->key() == Qt::Key_T && !event->isAutoRepeat()) {
+        SetColorPickActive(!m_colorPickActive);
+        return;
+    }
     m_input.CallbackKeyPress(event->key(), event->isAutoRepeat() ? InputManager::HOLD : InputManager::PRESS);
 }
 
