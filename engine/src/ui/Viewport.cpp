@@ -552,7 +552,7 @@ void Viewport::SetColorPickActive(bool active) {
 
 void Viewport::PickColorAt(const QPointF& pos, bool add) {
     SplatModel* model = m_renderer->GetModel(m_renderer->GetSelectedModel());
-    if (!model || model->GetIsHidden() || m_cropBox.active) return;
+    if (!model || model->GetIsHidden()) return;
 
     const float w = static_cast<float>(width());
     const float h = static_cast<float>(height());
@@ -561,10 +561,18 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
     const glm::mat4 toClip = viewProj * model->GetTransform();
     const std::vector<SplatVertex>& splats = model->splats();
 
+    //With the crop box open only the splats inside it can be picked or selected
+    const bool inBoxOnly = m_cropBox.active;
+    std::vector<uint32_t> inBox;
+    if (inBoxOnly) inBox = CollectSplatsInBox(splats, model->GetTransform(), m_cropBox.transform);
+    const size_t candidateCount = inBoxOnly ? inBox.size() : splats.size();
+    const auto candidate = [&](size_t k) { return inBoxOnly ? static_cast<size_t>(inBox[k]) : k; };
+
     //The splat closest to the camera among those drawn within a few pixels of the cursor
     int picked = -1;
     float pickedDepth = 0.0f;
-    for (size_t i = 0; i < splats.size(); ++i) {
+    for (size_t k = 0; k < candidateCount; ++k) {
+        const size_t i = candidate(k);
         if (splats[i].alpha < kPickMinAlpha) continue;
         const glm::vec4 clip = toClip * glm::vec4(splats[i].position, 1.0f);
         if (clip.w <= 0.0f) continue; //Behind the camera
@@ -603,7 +611,8 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
 
     const glm::vec3 target = splats[picked].color;
     std::vector<uint32_t> matches; //Ascending, as SetSelection expects
-    for (size_t i = 0; i < splats.size(); ++i) {
+    for (size_t k = 0; k < candidateCount; ++k) {
+        const size_t i = candidate(k);
         if (glm::distance(splats[i].color, target) <= kPickColorTolerance) {
             matches.push_back(static_cast<uint32_t>(i));
         }
