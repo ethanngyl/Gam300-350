@@ -303,6 +303,8 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
 
     //An active crop box takes over the gizmo from the selected model
     const bool editingBox = m_cropBox.active;
+    //Splats picked by colour take it over too, the gizmo sits on them instead of the model
+    const bool editingSel = !editingBox && model && hasColorSelection() && UpdateSelectionPivot(*model);
 
     //Pan mode has no gizmo, left drag belongs to the camera
     const InputManager::TOOL_MODE toolMode = m_input.GetToolMode();
@@ -310,18 +312,19 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
     //Swapping tool mid-drag ends the drag where it is. The gizmo stays inert until the mouse is released,
     //so carrying on with the held button (or swapping back) cannot move the target any further.
     if (m_gizmoWasUsing && toolMode != m_dragToolMode) {
-        FinishGizmoDrag(model, editingBox);
+        FinishGizmoDrag(model, editingBox, editingSel);
         m_gizmoLocked = true;
     }
     if (m_gizmoLocked && !ImGui::GetIO().MouseDown[0]) {
         m_gizmoLocked = false;
     }
 
-    if ((!editingBox && (!model || model->GetIsHidden())) || toolMode == InputManager::PAN) {
+    if ((!editingBox && !editingSel && (!model || model->GetIsHidden())) || toolMode == InputManager::PAN) {
         //Nothing dragged, reset drag vars
         m_gizmoWasUsing = false;
         m_dragModel = nullptr;
         m_dragIsCropBox = false;
+        m_dragIsSelection = false;
         m_dragMovesContents = false;
         m_dragBefore = glm::mat4(1.0f);
         //A nudge in progress owns the preview, FinishNudge clears it. Wiping it here every frame would
@@ -337,7 +340,7 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
 
     //Get orginal transform of whatever is being edited. Kept separate from the copy ImGuizmo edits, because
     //the first frame of a drag has already moved it by the time IsUsing() reports true.
-    const glm::mat4 original = editingBox ? m_cropBox.transform : model->GetTransform();
+    const glm::mat4 original = editingBox ? m_cropBox.transform : editingSel ? m_selPivot : model->GetTransform();
     glm::mat4 transform = original;
 
     //Gizmo operation follows the active tool mode
@@ -365,6 +368,7 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
         }
         //Apply transform value
         if (editingBox) m_cropBox.transform = transform;
+        else if (editingSel) m_selPivot = transform;
         else model->SetTransform(transform);
     }
 
@@ -375,7 +379,8 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
         //A nudge still in progress is committed first, ending exactly where the drag begins (original), so no part
         //of the move is reported by both the nudge and the drag. The drag's first-frame change is put back after.
         if (m_nudgeActive) {
-            const bool sameTarget = m_nudgeIsCropBox == editingBox;
+            //A selection drag never shares a target with a nudge, that moves the box or the whole model
+            const bool sameTarget = !editingSel && m_nudgeIsCropBox == editingBox;
             if (sameTarget) {
                 if (editingBox) m_cropBox.transform = original;
                 else model->SetTransform(original);
@@ -387,26 +392,77 @@ void Viewport::DrawGizmo(const glm::mat4& view, const glm::mat4& proj) {
             }
         }
         m_dragIsCropBox = editingBox;
-        m_dragModel = editingBox ? nullptr : model;
+        m_dragIsSelection = editingSel;
+        m_dragModel = (editingBox || editingSel) ? nullptr : model;
         m_dragBefore = original;
         //Only a confirmed selection is carried, otherwise the drag just moves the box
-        m_dragMovesContents = editingBox && m_cropBox.moveContents && m_renderer->HasSelection();
+        m_dragMovesContents = editingSel || (editingBox && m_cropBox.moveContents && m_renderer->HasSelection());
         m_dragToolMode = toolMode;
     }
     else if (!isUsing && m_gizmoWasUsing) {
-        FinishGizmoDrag(model, editingBox);
+        FinishGizmoDrag(model, editingBox, editingSel);
     }
     m_gizmoWasUsing = isUsing;
 
     //While the box is dragged with a confirmed selection, draw the selected splats moving with it.
     //The splat data itself is only changed once the drag ends.
     if (isUsing && m_dragMovesContents) {
-        m_renderer->SetRegionPreview(m_cropBox.transform * glm::inverse(m_dragBefore));
+        const glm::mat4& dragged = m_dragIsSelection ? m_selPivot : m_cropBox.transform;
+        m_renderer->SetRegionPreview(dragged * glm::inverse(m_dragBefore));
     }
 }
 
-void Viewport::FinishGizmoDrag(SplatModel* model, bool editingBox) {
-    if (m_dragIsCropBox) {
+bool Viewport::hasColorSelection() {
+    if (!m_renderer || m_cropBox.active || !m_renderer->HasSelection()) return false;
+    const int selected = m_renderer->GetSelectedModel();
+    if (m_renderer->SelectionModel() != selected) return false;
+    const SplatModel* model = m_renderer->GetModel(selected);
+    return model && !model->GetIsHidden();
+}
+
+void Viewport::clearColorSelection() {
+    if (!hasColorSelection()) return;
+    const std::vector<uint32_t> before = m_renderer->Selection();
+    if (onColorSelectionEdited) onColorSelectionEdited(m_renderer->GetSelectedModel(), before, {});
+    else m_renderer->ClearSelection();
+    m_colorPickSelecting = false;
+}
+
+bool Viewport::UpdateSelectionPivot(const SplatModel& model) {
+    const std::vector<uint32_t>& selection = m_renderer->Selection();
+    const std::vector<SplatVertex>& splats = model.splats();
+    if (selection.empty() || selection.back() >= splats.size()) return false;
+
+    const auto world = [&](uint32_t index) {
+        return glm::vec3(model.GetTransform() * glm::vec4(splats[index].position, 1.0f));
+    };
+    SelPivotKey key;
+    key.valid = true;
+    key.model = &model;
+    key.count = selection.size();
+    key.first = world(selection.front());
+    key.last = world(selection.back());
+    if (m_selKey.valid && m_selKey.model == key.model && m_selKey.count == key.count
+        && m_selKey.first == key.first && m_selKey.last == key.last) {
+        return true; //Same selection, same place: m_selPivot is still right (or mid-drag)
+    }
+
+    glm::dvec3 sum(0.0);
+    for (uint32_t index : selection) sum += glm::dvec3(world(index));
+    m_selPivot = glm::translate(glm::mat4(1.0f), glm::vec3(sum / static_cast<double>(selection.size())));
+    m_selKey = key;
+    return true;
+}
+
+void Viewport::FinishGizmoDrag(SplatModel* model, bool editingBox, bool editingSel) {
+    if (m_dragIsSelection) {
+        if (editingSel && m_selPivot != m_dragBefore && onColorSelectionMoved) {
+            FrameMetrics::ScopedCommit commitTimer(m_metrics);
+            onColorSelectionMoved(m_selPivot * glm::inverse(m_dragBefore));
+        }
+        m_selKey.valid = false; //The splats moved: put the gizmo back on them, without the drag's rotation or scale
+    }
+    else if (m_dragIsCropBox) {
         if (editingBox && m_cropBox.transform != m_dragBefore && onCropBoxEdited) {
             FrameMetrics::ScopedCommit commitTimer(m_metrics);
             onCropBoxEdited(m_dragBefore, m_cropBox.transform);
@@ -418,6 +474,7 @@ void Viewport::FinishGizmoDrag(SplatModel* model, bool editingBox) {
     }
     m_dragModel = nullptr;
     m_dragIsCropBox = false;
+    m_dragIsSelection = false;
     m_dragMovesContents = false;
     m_gizmoWasUsing = false;
     m_renderer->ClearRegionPreview(); //The callback above has baked the move into the splat data
@@ -488,9 +545,9 @@ void Viewport::DrawToolButtons() {
 
 void Viewport::SetColorPickActive(bool active) {
     if (m_colorPickActive == active) return;
+    //The selection stays when the picker is switched off, so it can be moved or deleted
+    //with the camera free again. Esc releases it.
     m_colorPickActive = active;
-    if (!active && m_colorPickSelecting && m_renderer) m_renderer->ClearSelection();
-    m_colorPickSelecting = false;
 }
 
 void Viewport::PickColorAt(const QPointF& pos, bool add) {

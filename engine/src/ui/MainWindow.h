@@ -112,6 +112,10 @@ private:
     void deleteSelectedModel();
     void toggleCropBox();      // shows the crop box around the selected model
     void applyCropBox();    // removes the splats the crop box selects from the selected model
+    //Removes the splats a keep mask marks with 0 (undoable); the whole model goes if nothing would be left
+    void removeSplats(SplatModel* model, const std::vector<uint8_t>& keep, const QString& noneMessage);
+    void deleteColorSelection();                                  // removes the splats the colour picker selected
+    void commitColorSelectionMove(const glm::mat4& deltaWorld);   // finished gizmo drag on the colour picker selection
     void cancelCropBox();   // hides the crop box without removing anything
     void confirmCropRegion(); // contents mode: locks the splats inside the box as the selection, or releases it
     void commitCropBoxEdit(const glm::mat4& before, const glm::mat4& after); //Finished box drag, moves box and the splats inside it in contents mode

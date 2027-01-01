@@ -181,6 +181,9 @@ MainWindow::MainWindow() {
     m_viewport->onCropBoxEdited = [this](const glm::mat4& before, const glm::mat4& after) {
         commitCropBoxEdit(before, after);
     };
+    m_viewport->onColorSelectionMoved = [this](const glm::mat4& deltaWorld) {
+        commitColorSelectionMove(deltaWorld);
+    };
     //A colour picker click is one undo step
     m_viewport->onColorSelectionEdited = [this](int modelIndex, const std::vector<uint32_t>& before,
                                                 const std::vector<uint32_t>& after) {
@@ -322,7 +325,9 @@ void MainWindow::createActions() {
     m_deleteAction->setStatusTip("Remove the selected model from the scene (the file is not touched)");
     connect(m_deleteAction, &QAction::triggered, this, [this] {
         //With a crop box up, Delete/Backspace removes the splats in it rather than the whole model
+        //Likewise for splats picked by colour
         if (m_viewport->cropBox().active) applyCropBox();
+        else if (m_viewport->hasColorSelection()) deleteColorSelection();
         else deleteSelectedModel();
     });
 
@@ -376,6 +381,8 @@ void MainWindow::createActions() {
     connect(m_deselectAction, &QAction::triggered, this, [this] {
         //Esc closes the crop box first, a second press deselects
         if (m_viewport->cropBox().active) { cancelCropBox(); return; }
+        //Then the splats picked by colour, before the model itself
+        if (m_viewport->hasColorSelection()) { m_viewport->clearColorSelection(); return; }
         selectModel(-1);
         refreshScenePanels();
     });
@@ -1527,6 +1534,34 @@ void MainWindow::applyCropBox() {
     else {
         keep = ComputeCropKeepMask(model->splats(), model->GetTransform(), box);
     }
+    removeSplats(model, keep, "The crop box doesn't select any splats.");
+}
+
+void MainWindow::deleteColorSelection() {
+    SplatRenderer* renderer = m_viewport->renderer();
+    SplatModel* model = renderer ? renderer->GetModel(renderer->GetSelectedModel()) : nullptr;
+    if (!model || !m_viewport->hasColorSelection()) return;
+
+    std::vector<uint8_t> keep(model->splats().size(), 1);
+    for (uint32_t index : renderer->Selection()) {
+        if (index < keep.size()) keep[index] = 0;
+    }
+    removeSplats(model, keep, "No splats are selected.");
+}
+
+void MainWindow::commitColorSelectionMove(const glm::mat4& deltaWorld) {
+    SplatRenderer* renderer = m_viewport->renderer();
+    SplatModel* model = renderer ? renderer->GetModel(renderer->GetSelectedModel()) : nullptr;
+    if (!model || !m_viewport->hasColorSelection()) return;
+
+    const std::vector<uint32_t> indices = renderer->Selection();
+    if (indices.back() >= model->splats().size()) return;
+    m_undo.push(new MoveSplatsCommand(renderer, model, indices, WorldDeltaToModelSpace(deltaWorld, model->GetTransform())));
+    refreshScenePanels();
+}
+
+void MainWindow::removeSplats(SplatModel* model, const std::vector<uint8_t>& keep, const QString& noneMessage) {
+    SplatRenderer* renderer = m_viewport->renderer();
     //Removing every splat will leave an empty model, remove the model instead
     //Counted from the mask first so no need to copy it
     const size_t removeCount = static_cast<size_t>(std::count(keep.begin(), keep.end(), uint8_t(0)));
@@ -1549,7 +1584,7 @@ void MainWindow::applyCropBox() {
     auto* command = new RemoveSplatsCommand(renderer, model, keep);
     if (command->RemovedCount() == 0) {
         delete command;
-        statusBar()->showMessage("The crop box doesn't select any splats.", kStatusMessageMs);
+        statusBar()->showMessage(noneMessage, kStatusMessageMs);
         return;
     }
 

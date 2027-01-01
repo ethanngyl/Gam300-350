@@ -64,6 +64,16 @@ public:
     // selection before and after (ascending splat indices, empty = none).
     std::function<void(int modelIndex, const std::vector<uint32_t>& before, const std::vector<uint32_t>& after)> onColorSelectionEdited;
 
+    // Engine -> Qt UI: called when a gizmo drag on the colour picker selection ends, with the world-space
+    // transform the drag applied (new * inverse(old)). The callback bakes it into the splats.
+    std::function<void(const glm::mat4& deltaWorld)> onColorSelectionMoved;
+
+    // True while splats of the selected model are selected by the colour picker (the gizmo moves them
+    // and Delete removes them). False while the crop box is up, it owns the selection then.
+    bool hasColorSelection();
+    // Drops the colour picker selection as an undo step.
+    void clearColorSelection();
+
     // Qt UI -> ImGui: whether the ImGui "Engine Stats" overlay is drawn.
     void setShowImGuiStats(bool show) { m_showImGuiStats = show; }
 
@@ -123,7 +133,10 @@ private:
     //Draws the gizmo on the crop box if it is active, otherwise on the selected model, and writes drags back to it.
     void DrawGizmo(const glm::mat4& view, const glm::mat4& proj);
     //Reports the drag in progress to the edit callbacks and clears the drag state
-    void FinishGizmoDrag(SplatModel* model, bool editingBox);
+    void FinishGizmoDrag(SplatModel* model, bool editingBox, bool editingSel);
+    //Puts the selection gizmo (m_selPivot) at the middle of the picker's selected splats. Only recomputes when
+    //the selection or where its splats are has changed. False if the selection doesn't fit the model.
+    bool UpdateSelectionPivot(const SplatModel& model);
 
     //Arrow key nudges the crop box while it is open, otherwise nudge the selected model
     //A burst of nudges (1 key held down, or several keys in a row) is one undo step traccked
@@ -138,7 +151,7 @@ private:
     //the cursor (same highlight as the crop box selection). Clicking empty space clears it.
     //add (Shift held) keeps the current selection and adds the new colour to it, and empty space does nothing.
     void PickColorAt(const QPointF& pos, bool add);
-    //Turns the picker on or off, turning it off releases the splats it selected
+    //Turns the picker on or off, the splats it selected stay selected
     void SetColorPickActive(bool active);
 
     bool m_colorPickActive = false;
@@ -174,6 +187,20 @@ private:
     bool m_dragIsCropBox = false;
     //The crop box drag also carries the confirmed splat selection along
     bool m_dragMovesContents = false;
+    //The drag in progress is moving the colour picker selection (also sets m_dragMovesContents)
+    bool m_dragIsSelection = false;
+
+    //Gizmo of the colour picker selection: a world-space transform at the middle of the selected splats.
+    //Dragging it only previews the move, the splats change when the drag ends.
+    glm::mat4 m_selPivot = glm::mat4(1.0f);
+    struct SelPivotKey {
+        bool valid = false;
+        const SplatModel* model = nullptr;
+        std::size_t count = 0;
+        glm::vec3 first = glm::vec3(0.0f); //World position of the first and last selected splat
+        glm::vec3 last = glm::vec3(0.0f);
+    };
+    SelPivotKey m_selKey;
 
     //Nudge burst in progress: what is being nudged and where it started, and how many nudge keys are down
     bool m_nudgeActive = false;
