@@ -47,10 +47,9 @@ namespace {
     constexpr float kOverlayPad = 10.0f;
     constexpr float kToolButtonHeight = 26.0f;
     // Colour picker: how close (screen pixels) a splat must be to the cursor to be picked,
-    // the least opaque splat that can be picked, and how far apart two colours (RGB, 0..1) may be to match.
+    // and the least opaque splat that can be picked. The colour tolerance is set from the inspector.
     constexpr float kPickRadiusPixels = 10.0f;
     constexpr float kPickMinAlpha = 0.2f;
-    constexpr float kPickColorTolerance = 0.08f;
 }
 
 Viewport::Viewport(QWidget* parent)
@@ -421,7 +420,8 @@ bool Viewport::hasColorSelection() {
 }
 
 void Viewport::clearColorSelection() {
-    if (!hasColorSelection()) return;
+    //Also works with the crop box open, where hasColorSelection is false but a picker selection can exist
+    if (!m_renderer || !m_renderer->HasSelection() || m_renderer->SelectionModel() != m_renderer->GetSelectedModel()) return;
     const std::vector<uint32_t> before = m_renderer->Selection();
     if (onColorSelectionEdited) onColorSelectionEdited(m_renderer->GetSelectedModel(), before, {});
     else m_renderer->ClearSelection();
@@ -610,10 +610,12 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
     }
 
     const glm::vec3 target = splats[picked].color;
+    m_pickedColor = target;
+    m_hasPickedColor = true;
     std::vector<uint32_t> matches; //Ascending, as SetSelection expects
     for (size_t k = 0; k < candidateCount; ++k) {
         const size_t i = candidate(k);
-        if (glm::distance(splats[i].color, target) <= kPickColorTolerance) {
+        if (glm::distance(splats[i].color, target) <= m_pickTolerance) {
             matches.push_back(static_cast<uint32_t>(i));
         }
     }

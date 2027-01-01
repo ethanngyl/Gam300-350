@@ -19,6 +19,7 @@ to a SplatModel.
 
 #include <QButtonGroup>
 #include <QCheckBox>
+#include <QColor>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -258,6 +259,64 @@ InspectorPanel::InspectorPanel(QWidget* parent)
     lineCrop->setFrameShape(QFrame::HLine); //QFrame::VLine for vertical
     lineCrop->setFrameShadow(QFrame::Sunken);
     layout->addWidget(lineCrop);
+
+    //---COLOR SELECTOR---
+    auto* colorHeader = new QLabel("Color Selector", page);
+    colorHeader->setObjectName("SectionHeader");
+    layout->addWidget(colorHeader);
+
+    m_colorPickToggle = new QPushButton(page);
+    m_colorPickToggle->setCheckable(true);
+    layout->addWidget(m_colorPickToggle);
+
+    auto* colorForm = new QFormLayout();
+    colorForm->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+    m_colorTolerance = new QDoubleSpinBox(page);
+    m_colorTolerance->setRange(0.0, 1.0);
+    m_colorTolerance->setSingleStep(0.01);
+    m_colorTolerance->setDecimals(2);
+    m_colorTolerance->setValue(0.08);
+    m_colorTolerance->setToolTip("How far apart two colors can be and still count as the same (RGB distance, 0 to 1 per channel).\n"
+                                 "0 selects only exact matches, higher values also select similar colors. Applies to the next click.");
+    colorForm->addRow("Tolerance", m_colorTolerance);
+
+    auto* pickedRow = new QHBoxLayout();
+    m_colorSwatch = new QLabel(page);
+    m_colorSwatch->setFixedSize(18, 18);
+    m_colorValue = new QLabel(page);
+    m_colorValue->setToolTip("Base color of the splat that was clicked (its view-dependent shine is not included)");
+    pickedRow->addWidget(m_colorSwatch);
+    pickedRow->addWidget(m_colorValue, 1);
+    colorForm->addRow("Picked", pickedRow);
+
+    m_colorSelected = new QLabel(page);
+    colorForm->addRow("Selected", m_colorSelected);
+    layout->addLayout(colorForm);
+
+    m_colorBoxNote = new QLabel("Crop box open: only splats inside it are picked", page);
+    m_colorBoxNote->setObjectName("PanelHint");
+    m_colorBoxNote->setWordWrap(true);
+    layout->addWidget(m_colorBoxNote);
+
+    //Not functional yet, the state is only stored (see applyToNeighboursOnly)
+    m_colorNeighbours = new QCheckBox("Apply to Neighbouring Splats only", page);
+    m_colorNeighbours->setToolTip("Not implemented yet.\nWill limit the selection to splats that touch the clicked splat.");
+    layout->addWidget(m_colorNeighbours);
+
+    m_colorClear = new QPushButton("Clear Selection", page);
+    m_colorClear->setToolTip("Esc, with the viewport focused");
+    layout->addWidget(m_colorClear);
+
+    connect(m_colorPickToggle, &QPushButton::clicked, this, [this](bool on) { emit colorPickToggled(on); });
+    connect(m_colorTolerance, &QDoubleSpinBox::valueChanged, this, [this](double value) { emit colorToleranceChanged(value); });
+    connect(m_colorClear, &QPushButton::clicked, this, [this] { emit colorSelectionClearRequested(); });
+    setColorSelectorState(ColorSelectorState{});
+
+    QFrame* lineColor = new QFrame(this);
+    lineColor->setFrameShape(QFrame::HLine);
+    lineColor->setFrameShadow(QFrame::Sunken);
+    layout->addWidget(lineColor);
 
     //---TRIMMING---
     auto* trimHeader = new QLabel("Trim", page);
@@ -502,6 +561,47 @@ void InspectorPanel::setSelectedSplatCount(std::size_t count) {
         m_selectedSplatCount = count;
         m_selectedSplats->setText(QString("Selected splats: %1").arg(QLocale().toString(static_cast<qulonglong>(count))));
     }
+}
+
+void InspectorPanel::setColorSelectorState(const ColorSelectorState& state) {
+    if (!m_colorPickToggle) return;
+    //Called every frame, so only touch the widgets when something changed (the first call always applies)
+    if (m_colorStateShown && state == m_colorShown) return;
+    m_colorStateShown = true;
+    m_colorShown = state;
+
+    {
+        const QSignalBlocker block(m_colorPickToggle);
+        m_colorPickToggle->setChecked(state.pickActive);
+    }
+    m_colorPickToggle->setText(state.pickActive ? "Color Picker: On" : "Color Picker: Off");
+    m_colorPickToggle->setToolTip("Click a splat to select every splat of that color (T). Shift+click adds another color");
+
+    if (state.hasColor) {
+        const QColor color = QColor::fromRgbF(std::clamp(state.color.r, 0.0f, 1.0f), std::clamp(state.color.g, 0.0f, 1.0f),
+                                              std::clamp(state.color.b, 0.0f, 1.0f));
+        m_colorSwatch->setStyleSheet(QString("background-color: %1; border: 1px solid #888;").arg(color.name()));
+        m_colorValue->setText(QString("%1  (%2, %3, %4)").arg(color.name().toUpper()).arg(color.red()).arg(color.green()).arg(color.blue()));
+    }
+    else {
+        m_colorSwatch->setStyleSheet("background-color: transparent; border: 1px dashed #666;");
+        m_colorValue->setText("None");
+    }
+
+    const QLocale locale;
+    QString selected = locale.toString(static_cast<qulonglong>(state.selected));
+    if (state.selected > 0 && state.total > 0) {
+        selected += QString("  (%1% of %2)").arg(100.0 * static_cast<double>(state.selected) / static_cast<double>(state.total), 0, 'f', 1)
+                        .arg(locale.toString(static_cast<qulonglong>(state.total)));
+    }
+    m_colorSelected->setText(selected);
+
+    m_colorBoxNote->setVisible(state.boxLimited);
+    m_colorClear->setEnabled(state.selected > 0);
+}
+
+bool InspectorPanel::applyToNeighboursOnly() const {
+    return m_colorNeighbours && m_colorNeighbours->isChecked();
 }
 
 void InspectorPanel::setDevMode(bool on) {

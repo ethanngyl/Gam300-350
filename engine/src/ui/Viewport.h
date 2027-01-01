@@ -71,8 +71,15 @@ public:
     // True while splats of the selected model are selected by the colour picker (the gizmo moves them
     // and Delete removes them). False while the crop box is up, it owns the selection then.
     bool hasColorSelection();
-    // Drops the colour picker selection as an undo step.
+    // Drops the selection of the selected model (colour picker or crop box) as an undo step.
     void clearColorSelection();
+
+    // The colour picker: on or off (T), how far apart two colours (RGB distance, 0..1 per channel) may be to
+    // count as the same, and the colour of the last splat clicked (false until one was).
+    void SetColorPickActive(bool active);
+    bool colorPickActive() const { return m_colorPickActive; }
+    void setColorTolerance(float tolerance) { m_pickTolerance = tolerance; }
+    bool pickedColor(glm::vec3& color) const { color = m_pickedColor; return m_hasPickedColor; }
 
     // Qt UI -> ImGui: whether the ImGui "Engine Stats" overlay is drawn.
     void setShowImGuiStats(bool show) { m_showImGuiStats = show; }
@@ -151,10 +158,10 @@ private:
     //the cursor (same highlight as the crop box selection). Clicking empty space clears it.
     //add (Shift held) keeps the current selection and adds the new colour to it, and empty space does nothing.
     void PickColorAt(const QPointF& pos, bool add);
-    //Turns the picker on or off, the splats it selected stay selected
-    void SetColorPickActive(bool active);
-
     bool m_colorPickActive = false;
+    float m_pickTolerance = 0.08f;
+    glm::vec3 m_pickedColor = glm::vec3(0.0f);
+    bool m_hasPickedColor = false;
     bool m_colorPickSelecting = false; //The renderer's current selection came from the picker
 
     Camera m_camera;

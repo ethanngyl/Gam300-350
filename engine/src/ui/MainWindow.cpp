@@ -221,6 +221,18 @@ MainWindow::MainWindow() {
                                   cropRenderer && cropRenderer->HasSelection());
         m_inspector->setSelectedSplatCount(cropRenderer ? cropRenderer->Selection().size() : 0);
 
+        //The colour picker can also be switched with T, so the Color Selector section follows its real state
+        InspectorPanel::ColorSelectorState colorState;
+        colorState.pickActive = m_viewport->colorPickActive();
+        colorState.boxLimited = cropBox.active;
+        SplatRenderer* colorRenderer = m_viewport->renderer();
+        if (colorRenderer && colorRenderer->HasSelection() && colorRenderer->SelectionModel() == colorRenderer->GetSelectedModel()) {
+            colorState.selected = colorRenderer->Selection().size();
+            colorState.total = colorRenderer->GetSplatCount(colorRenderer->SelectionModel());
+            colorState.hasColor = m_viewport->pickedColor(colorState.color);
+        }
+        m_inspector->setColorSelectorState(colorState);
+
         if (m_statsTimer.elapsed() < kStatsRefreshMs) {
             return;
         }
@@ -766,6 +778,11 @@ void MainWindow::createDocks() {
         }
     });
     connect(m_inspector, &InspectorPanel::cropApplyRequested, this, [this] { m_applyCropBoxAction->trigger(); });
+    connect(m_inspector, &InspectorPanel::colorPickToggled, this, [this](bool on) { m_viewport->SetColorPickActive(on); });
+    connect(m_inspector, &InspectorPanel::colorToleranceChanged, this, [this](double tolerance) {
+        m_viewport->setColorTolerance(static_cast<float>(tolerance));
+    });
+    connect(m_inspector, &InspectorPanel::colorSelectionClearRequested, this, [this] { m_viewport->clearColorSelection(); });
     connect(m_inspector, &InspectorPanel::nameChanged, this, [this](const QString& name) {
         if (SplatRenderer* renderer = m_viewport->renderer()) {
             renameModel(renderer->GetSelectedModel(), name);

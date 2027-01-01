@@ -70,8 +70,32 @@ public:
     // Shows or hides that readout (it is only visible in developer mode).
     void setDevMode(bool on);
 
+    // What the Color Selector section shows. The viewport owns all of it (the picker is also switched with T).
+    struct ColorSelectorState {
+        bool pickActive = false;
+        bool hasColor = false;          // a splat was clicked and its splats are still selected
+        glm::vec3 color{0.0f};          // that splat's base colour, 0..1
+        std::size_t selected = 0;       // splats selected
+        std::size_t total = 0;          // splats in the model
+        bool boxLimited = false;        // the crop box is open, so only splats inside it are picked
+        bool operator==(const ColorSelectorState&) const = default;
+    };
+    // Shows the picker's real state. Cheap enough to call every frame.
+    void setColorSelectorState(const ColorSelectorState& state);
+    // The "Apply to Neighbouring Splats only" checkbox. Nothing uses it yet.
+    bool applyToNeighboursOnly() const;
+
 //QT's events
 signals:
+    // The picker was switched on or off with the button.
+    void colorPickToggled(bool on);
+
+    // The tolerance was changed (RGB distance, 0..1 per channel).
+    void colorToleranceChanged(double tolerance);
+
+    // Clear Selection was pressed in the Color Selector section.
+    void colorSelectionClearRequested();
+
     // The Show Crop Box button was toggled.
     void cropBoxToggled(bool on);
 
@@ -144,6 +168,17 @@ private:
     bool m_cropMove = false;
     bool m_cropRemoveInside = true;
     bool m_cropConfirmed = false;
+
+    QPushButton* m_colorPickToggle = nullptr;
+    QDoubleSpinBox* m_colorTolerance = nullptr;
+    QLabel* m_colorSwatch = nullptr;
+    QLabel* m_colorValue = nullptr;
+    QLabel* m_colorSelected = nullptr;
+    QLabel* m_colorBoxNote = nullptr;
+    QPushButton* m_colorClear = nullptr;
+    QCheckBox* m_colorNeighbours = nullptr;
+    ColorSelectorState m_colorShown;
+    bool m_colorStateShown = false; // false until the first setColorSelectorState has filled the widgets in
 
     QCheckBox* m_snapToGrid = nullptr;
 
