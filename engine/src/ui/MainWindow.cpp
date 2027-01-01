@@ -331,7 +331,8 @@ void MainWindow::createActions() {
     });
 
     m_deleteAction = new QAction(s->standardIcon(QStyle::SP_TrashIcon), "&Delete", this);
-    m_deleteAction->setShortcut(QKeySequence(Qt::Key_Backspace));
+    //Two different keys, each listed once: the same key twice makes Qt report an ambiguous shortcut and the action never fires
+    m_deleteAction->setShortcuts({ QKeySequence(Qt::Key_Backspace), QKeySequence(Qt::Key_Delete) });
     m_deleteAction->setStatusTip("Remove the selected model from the scene (the file is not touched)");
     connect(m_deleteAction, &QAction::triggered, this, [this] {
         //With a crop box up, Delete/Backspace removes the splats in it rather than the whole model
