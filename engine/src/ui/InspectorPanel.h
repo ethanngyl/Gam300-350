@@ -174,7 +174,7 @@ private:
 
     QPushButton* m_colorPickToggle = nullptr;
     QDoubleSpinBox* m_colorTolerance = nullptr;
-    QLabel* m_colorSwatch = nullptr;
+    QPushButton* m_colorSwatch = nullptr; // the box showing the picked colour, click opens a colour dialog
     QLabel* m_colorValue = nullptr;
     QLabel* m_colorSelected = nullptr;
     QLabel* m_colorBoxNote = nullptr;

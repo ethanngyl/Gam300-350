@@ -20,6 +20,7 @@ to a SplatModel.
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QColor>
+#include <QColorDialog>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QHBoxLayout>
@@ -282,8 +283,18 @@ InspectorPanel::InspectorPanel(QWidget* parent)
     colorForm->addRow("Tolerance", m_colorTolerance);
 
     auto* pickedRow = new QHBoxLayout();
-    m_colorSwatch = new QLabel(page);
+    m_colorSwatch = new QPushButton(page);
     m_colorSwatch->setFixedSize(18, 18);
+    m_colorSwatch->setCursor(Qt::PointingHandCursor);
+    m_colorSwatch->setToolTip("Click to open the color selector");
+    //The chosen colour is not used for anything yet, the dialog only starts on the colour shown here
+    connect(m_colorSwatch, &QPushButton::clicked, this, [this] {
+        const QColor initial = m_colorShown.hasColor
+            ? QColor::fromRgbF(std::clamp(m_colorShown.color.r, 0.0f, 1.0f), std::clamp(m_colorShown.color.g, 0.0f, 1.0f),
+                               std::clamp(m_colorShown.color.b, 0.0f, 1.0f))
+            : QColor(Qt::white);
+        QColorDialog::getColor(initial, this, "Select Color");
+    });
     m_colorValue = new QLabel(page);
     m_colorValue->setToolTip("Base color of the splat that was clicked (its view-dependent shine is not included)");
     pickedRow->addWidget(m_colorSwatch);
