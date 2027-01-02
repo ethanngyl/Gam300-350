@@ -31,6 +31,7 @@ namespace {
     const QString kMinAlphaKey = QStringLiteral("export/minAlpha");
     const QString kOpacitySizeKey = QStringLiteral("export/opacitySize");
     const QString kDropLargestKey = QStringLiteral("export/dropLargest");
+    const QString kBakeColorsKey = QStringLiteral("export/bakeColors");
 
     constexpr ExportFormat kFormats[] = {
         ExportFormat::Glb, ExportFormat::Obj, ExportFormat::PointCloudPly,
@@ -126,6 +127,12 @@ ExportDialog::ExportDialog(const QString& selectedName, std::size_t selectedSpla
                               "background haze and floaters that cover the model in large blobs.");
     form->addRow("Drop largest", m_dropLargest);
 
+    m_bakeColors = new QCheckBox("Match the splat's colours (slower)", this);
+    m_bakeColors->setToolTip("Render the splat from 48 directions and colour each ellipsoid with what the "
+                             "splat shows there, instead of its own splat's colour. Removes most of the "
+                             "blotchy look, but the export takes longer.");
+    form->addRow(QString(), m_bakeColors);
+
     m_minAlpha = new QDoubleSpinBox(this);
     m_minAlpha->setRange(0.0, 0.99);
     m_minAlpha->setSingleStep(0.05);
@@ -155,6 +162,7 @@ ExportDialog::ExportDialog(const QString& selectedName, std::size_t selectedSpla
     m_sigma->setValue(settings.value(kSigmaKey, 1.5).toDouble());
     m_opacitySize->setChecked(settings.value(kOpacitySizeKey, true).toBool());
     m_dropLargest->setValue(settings.value(kDropLargestKey, 0.5).toDouble());
+    m_bakeColors->setChecked(settings.value(kBakeColorsKey, true).toBool());
     m_minAlpha->setValue(settings.value(kMinAlphaKey, 0.1).toDouble());
 
     for (QComboBox* combo : { m_source, m_format, m_geometry, m_detail }) {
@@ -176,6 +184,7 @@ ExportOptions ExportDialog::options() const {
     options.sigmaScale = static_cast<float>(m_sigma->value());
     options.opacityAwareSize = m_opacitySize->isChecked();
     options.dropLargestPercent = static_cast<float>(m_dropLargest->value());
+    options.bakeColors = m_bakeColors->isChecked();
     options.minAlpha = static_cast<float>(m_minAlpha->value());
     return options;
 }
@@ -193,6 +202,7 @@ void ExportDialog::accept() {
     settings.setValue(kMinAlphaKey, m_minAlpha->value());
     settings.setValue(kOpacitySizeKey, m_opacitySize->isChecked());
     settings.setValue(kDropLargestKey, m_dropLargest->value());
+    settings.setValue(kBakeColorsKey, m_bakeColors->isChecked());
     QDialog::accept();
 }
 
@@ -208,6 +218,7 @@ void ExportDialog::updateControls() {
     m_sigma->setEnabled(mesh);
     m_opacitySize->setEnabled(mesh);
     m_dropLargest->setEnabled(mesh);
+    m_bakeColors->setEnabled(mesh && opts.format != ExportFormat::Stl);
 
     // Upper bound: the filters remove an unknown share of splats.
     const std::size_t splats = wholeScene() ? m_sceneSplats : m_selectedSplats;

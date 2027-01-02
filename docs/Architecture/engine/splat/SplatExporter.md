@@ -8,7 +8,7 @@ Converts loaded splats into other 3D file formats so they can be used in other t
 |---|---|
 | `ExportFormat` | `GaussianPly` (3DGS, re-importable, DC colour only), `SplatFile` (antimatter15 `.splat`, 32 B per splat, for web viewers), `PointCloudPly` (coloured PLY for MeshLab, CloudCompare, Blender), `Obj` (vertex colours; mesh exports also get a `.mtl` + `.png` colour texture), `Glb` (binary glTF 2.0; mesh exports embed a colour texture), `Stl` (binary, mesh only, no colour). |
 | `ExportGeometry` | `Points` (one vertex per splat) or `Mesh` (one ellipsoid per splat). |
-| `ExportOptions` | `format` (default Glb), `geometry` (default Points; ignored by formats that support only one), `highDetailMesh` (false = octahedron with 8 triangles, true = icosahedron with 20), `sigmaScale` (1.5 standard deviations), `minAlpha` (0 = keep all), `opacityAwareSize` (false; mesh only, shrinks faint splats), `dropLargestPercent` (0 = off; mesh only, leaves out the biggest splats). The Export dialog turns both mesh filters on by default. |
+| `ExportOptions` | `format` (default Glb), `geometry` (default Points; ignored by formats that support only one), `highDetailMesh` (false = octahedron with 8 triangles, true = icosahedron with 20), `sigmaScale` (1.5 standard deviations), `minAlpha` (0 = keep all), `opacityAwareSize` (false; mesh only, shrinks faint splats), `dropLargestPercent` (0 = off; mesh only, leaves out the biggest splats), `bakeColors` (false; mesh only, not STL: colour ellipsoids from renders of the splat). The Export dialog turns both mesh filters and `bakeColors` on by default. |
 | `ExportSource` | A pointer to one model's splats in model space, plus its transform. |
 | `ExportResult` | `ok`, `error`, `splatCount`, `vertexCount`, `triangleCount`, `extraFiles` (files written beside the export: an `.obj` mesh's `.mtl` and `.png`). |
 
@@ -18,7 +18,7 @@ Converts loaded splats into other 3D file formats so they can be used in other t
 Writes every source into **one** file. Transforms are baked in, so the export matches the viewport.
 1. `BakeSources(sources, minAlpha)`. If nothing is left, it reports *"There are no splats to export…"*.
 2. Opens a `Writer`.
-3. Chooses the writer by format: `WriteGaussianPly` and `WriteSplatFile` work on splats directly. The geometry formats build a `Mesh` first; STL is forced to `Mesh` because it cannot hold points. For a mesh with either mesh filter on, `SelectMeshSplats` picks the splats first (and `splatCount` reports how many it kept); if none are left it reports *"…too faint or too large"*. Then it calls `WritePly`, `WriteObj`, `WriteStl` or `WriteGlb`.
+3. Chooses the writer by format: `WriteGaussianPly` and `WriteSplatFile` work on splats directly. The geometry formats build a `Mesh` first; STL is forced to `Mesh` because it cannot hold points. For a mesh with either mesh filter on, `SelectMeshSplats` picks the splats first (and `splatCount` reports how many it kept); if none are left it reports *"…too faint or too large"*. With `bakeColors` (any mesh format but STL), it then bakes the kept splats' colours with [`BakeSplatColors`](SplatColorBake.md), rendering all the splats (`BakeSources(sources, 0)`, faint ones included) and passing each ellipsoid's radius as its reach. Then it calls `WritePly`, `WriteObj`, `WriteStl` or `WriteGlb`.
 4. `writer.finish()`. A failure is reported as *"is the disk full?"*.
 5. `std::bad_alloc` becomes an out-of-memory message with advice (raise minimum opacity, use low detail, or export points). Any other exception's `what()` becomes the error.
 

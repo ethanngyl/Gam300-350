@@ -58,6 +58,7 @@ flowchart TB
 | | [SplatTrimmer](splat/SplatTrimmer.md) | Alpha, crop and density filters. |
 | | [CropBox](splat/CropBox.md) | Box selection and transform helpers. |
 | | [SplatExporter](splat/SplatExporter.md) | Export to PLY, `.splat`, OBJ, GLB, STL. |
+| | [SplatColorBake](splat/SplatColorBake.md) | Colours mesh-export ellipsoids from CPU renders of the splat. |
 | | [SplatGenerator](splat/SplatGenerator.md) | Fibonacci test sphere. |
 | `ui/` | [MainWindow](ui/MainWindow.md) | Editor shell and all scene commands. |
 | | [Viewport](ui/Viewport.md) | GL widget, gizmo, nudges, overlay. |
