@@ -16,6 +16,8 @@
  ******************************************************************************/
 #include "SplatExporter.h"
 
+#include "SplatColorBake.h"
+
 #include <glm/gtc/quaternion.hpp>
 
 #include <algorithm>
@@ -808,6 +810,17 @@ ExportResult ExportSplats(const std::vector<ExportSource>& sources, const std::f
                     return result;
                 }
                 result.splatCount = selected.size();
+            }
+            if (isMesh && options.bakeColors && options.format != ExportFormat::Stl) {
+                if (selected.empty()) selected = splats;
+                //The render uses every splat, faint ones too, exactly as the viewport blends them.
+                const std::vector<SplatVertex> scene = BakeSources(sources, 0.0f);
+                std::vector<float> reach(selected.size());
+                std::transform(selected.begin(), selected.end(), reach.begin(), [&options](const SplatVertex& s) {
+                    return std::max({ s.scale.x, s.scale.y, s.scale.z }) * options.sigmaScale *
+                           RadiusFactor(s.alpha, options.opacityAwareSize);
+                });
+                BakeSplatColors(scene, selected, reach);
             }
             const Mesh mesh = BuildMesh(selected.empty() ? splats : selected, meshOptions);
             result.vertexCount = mesh.positions.size();

@@ -46,6 +46,7 @@ private:
     QComboBox* m_detail = nullptr;
     QDoubleSpinBox* m_sigma = nullptr;
     QCheckBox* m_opacitySize = nullptr;
+    QCheckBox* m_bakeColors = nullptr;
     QDoubleSpinBox* m_dropLargest = nullptr;
     QDoubleSpinBox* m_minAlpha = nullptr;
     QLabel* m_description = nullptr;

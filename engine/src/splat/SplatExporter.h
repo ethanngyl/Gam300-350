@@ -46,6 +46,9 @@ struct ExportOptions {
     //splats shrink (or vanish) instead of becoming solid blobs. Fully opaque splats keep sigmaScale.
     bool opacityAwareSize = false;
     float dropLargestPercent = 0.0f; //Mesh only: leave out this share of the biggest splats (0 = off)
+    //Mesh only (not .stl, which has no colour): colour each ellipsoid with what the splat
+    //renders at its position (see BakeSplatColors) instead of its own splat's colour.
+    bool bakeColors = false;
 };
 
 //One model's splats (in model space) plus the transform that places it in the scene
