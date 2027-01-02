@@ -36,6 +36,7 @@ overlay. Loading and editing splats is done by the Qt editor panels.
 #include <cmath>
 #include <cstdio>
 #include <iterator>
+#include <unordered_map>
 
 #include <stdexcept>
 #include <string>
@@ -50,6 +51,67 @@ namespace {
     // and the least opaque splat that can be picked. The colour tolerance is set from the inspector.
     constexpr float kPickRadiusPixels = 10.0f;
     constexpr float kPickMinAlpha = 0.2f;
+    // "Neighbouring splats only": two splats are neighbours when their centres are closer than this many
+    // average splat radii. 2 is exactly touching, the extra leaves room for the gaps between splats.
+    constexpr float kNeighbourReach = 2.5f;
+
+    // The splats of `matches` (ascending indices) that are joined to `start` through a chain of neighbours,
+    // ascending. Uses a grid one reach wide, so each splat only looks at the 27 cells around it.
+    std::vector<uint32_t> ConnectedSplats(const std::vector<SplatVertex>& splats, const std::vector<uint32_t>& matches,
+                                          uint32_t start) {
+        const auto first = std::lower_bound(matches.begin(), matches.end(), start);
+        if (first == matches.end() || *first != start) return matches;
+
+        double radiusSum = 0.0;
+        for (uint32_t index : matches) radiusSum += splats[index].pointSize;
+        const float reach = std::max(kNeighbourReach * static_cast<float>(radiusSum / static_cast<double>(matches.size())), 1e-4f);
+
+        const auto cellOf = [reach](const glm::vec3& p) { return glm::ivec3(glm::floor(p / reach)); };
+        const auto keyOf = [](const glm::ivec3& c) {
+            constexpr std::int64_t kBias = 1 << 20; //21 bits per axis, far more cells than a scene has
+            const auto part = [](std::int64_t v) { return static_cast<std::uint64_t>(v + kBias) & 0x1FFFFF; };
+            return (part(c.x) << 42) | (part(c.y) << 21) | part(c.z);
+        };
+
+        //Grid cell -> positions in `matches`
+        std::unordered_map<std::uint64_t, std::vector<uint32_t>> grid;
+        grid.reserve(matches.size());
+        for (size_t k = 0; k < matches.size(); ++k) {
+            grid[keyOf(cellOf(splats[matches[k]].position))].push_back(static_cast<uint32_t>(k));
+        }
+
+        //Flood fill from the clicked splat
+        std::vector<uint8_t> visited(matches.size(), 0);
+        std::vector<uint32_t> queue;
+        const uint32_t startPos = static_cast<uint32_t>(first - matches.begin());
+        visited[startPos] = 1;
+        queue.push_back(startPos);
+        for (size_t head = 0; head < queue.size(); ++head) {
+            const glm::vec3 p = splats[matches[queue[head]]].position;
+            const glm::ivec3 cell = cellOf(p);
+            for (int dz = -1; dz <= 1; ++dz) {
+                for (int dy = -1; dy <= 1; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        const auto found = grid.find(keyOf(cell + glm::ivec3(dx, dy, dz)));
+                        if (found == grid.end()) continue;
+                        for (uint32_t k : found->second) {
+                            if (visited[k]) continue;
+                            const glm::vec3 d = splats[matches[k]].position - p;
+                            if (glm::dot(d, d) > reach * reach) continue;
+                            visited[k] = 1;
+                            queue.push_back(k);
+                        }
+                    }
+                }
+            }
+        }
+
+        std::vector<uint32_t> connected;
+        connected.reserve(queue.size());
+        for (uint32_t k : queue) connected.push_back(matches[k]);
+        std::sort(connected.begin(), connected.end());
+        return connected;
+    }
 }
 
 Viewport::Viewport(QWidget* parent)
@@ -619,6 +681,8 @@ void Viewport::PickColorAt(const QPointF& pos, bool add) {
             matches.push_back(static_cast<uint32_t>(i));
         }
     }
+    //Only the splats that touch the clicked one, not every splat of that colour in the model
+    if (m_neighboursOnly) matches = ConnectedSplats(splats, matches, static_cast<uint32_t>(picked));
     //Shift: merge with the picker's current selection (both ascending), duplicates dropped
     if (add && m_colorPickSelecting && !before.empty()) {
         std::vector<uint32_t> merged;

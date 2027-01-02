@@ -781,6 +781,7 @@ void MainWindow::createDocks() {
     connect(m_inspector, &InspectorPanel::colorToleranceChanged, this, [this](double tolerance) {
         m_viewport->setColorTolerance(static_cast<float>(tolerance));
     });
+    connect(m_inspector, &InspectorPanel::colorNeighboursOnlyToggled, this, [this](bool on) { m_viewport->setNeighboursOnly(on); });
     connect(m_inspector, &InspectorPanel::colorSelectionClearRequested, this, [this] { m_viewport->clearColorSelection(); });
     connect(m_inspector, &InspectorPanel::nameChanged, this, [this](const QString& name) {
         if (SplatRenderer* renderer = m_viewport->renderer()) {

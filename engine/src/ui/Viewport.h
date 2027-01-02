@@ -79,6 +79,9 @@ public:
     void SetColorPickActive(bool active);
     bool colorPickActive() const { return m_colorPickActive; }
     void setColorTolerance(float tolerance) { m_pickTolerance = tolerance; }
+    // On: a click selects only the splats of that colour that are joined to the clicked one through a chain of
+    // neighbouring splats, instead of every splat of that colour in the model.
+    void setNeighboursOnly(bool on) { m_neighboursOnly = on; }
     bool pickedColor(glm::vec3& color) const { color = m_pickedColor; return m_hasPickedColor; }
 
     // Qt UI -> ImGui: whether the ImGui "Engine Stats" overlay is drawn.
@@ -160,6 +163,7 @@ private:
     void PickColorAt(const QPointF& pos, bool add);
     bool m_colorPickActive = false;
     float m_pickTolerance = 0.08f;
+    bool m_neighboursOnly = false;
     glm::vec3 m_pickedColor = glm::vec3(0.0f);
     bool m_hasPickedColor = false;
     bool m_colorPickSelecting = false; //The renderer's current selection came from the picker

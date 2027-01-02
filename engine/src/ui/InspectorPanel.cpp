@@ -299,9 +299,9 @@ InspectorPanel::InspectorPanel(QWidget* parent)
     m_colorBoxNote->setWordWrap(true);
     layout->addWidget(m_colorBoxNote);
 
-    //Not functional yet, the state is only stored (see applyToNeighboursOnly)
     m_colorNeighbours = new QCheckBox("Apply to Neighbouring Splats only", page);
-    m_colorNeighbours->setToolTip("Not implemented yet.\nWill limit the selection to splats that touch the clicked splat.");
+    m_colorNeighbours->setToolTip("Only select splats of that color that are joined to the clicked splat through touching splats,\n"
+                                  "not every splat of that color in the model. Applies to the next click.");
     layout->addWidget(m_colorNeighbours);
 
     m_colorClear = new QPushButton("Clear Selection", page);
@@ -310,6 +310,7 @@ InspectorPanel::InspectorPanel(QWidget* parent)
 
     connect(m_colorPickToggle, &QPushButton::clicked, this, [this](bool on) { emit colorPickToggled(on); });
     connect(m_colorTolerance, &QDoubleSpinBox::valueChanged, this, [this](double value) { emit colorToleranceChanged(value); });
+    connect(m_colorNeighbours, &QCheckBox::toggled, this, [this](bool on) { emit colorNeighboursOnlyToggled(on); });
     connect(m_colorClear, &QPushButton::clicked, this, [this] { emit colorSelectionClearRequested(); });
     setColorSelectorState(ColorSelectorState{});
 

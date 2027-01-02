@@ -82,7 +82,7 @@ public:
     };
     // Shows the picker's real state. Cheap enough to call every frame.
     void setColorSelectorState(const ColorSelectorState& state);
-    // The "Apply to Neighbouring Splats only" checkbox. Nothing uses it yet.
+    // The "Apply to Neighbouring Splats only" checkbox.
     bool applyToNeighboursOnly() const;
 
 //QT's events
@@ -92,6 +92,9 @@ signals:
 
     // The tolerance was changed (RGB distance, 0..1 per channel).
     void colorToleranceChanged(double tolerance);
+
+    // The Apply to Neighbouring Splats only checkbox was toggled.
+    void colorNeighboursOnlyToggled(bool on);
 
     // Clear Selection was pressed in the Color Selector section.
     void colorSelectionClearRequested();
